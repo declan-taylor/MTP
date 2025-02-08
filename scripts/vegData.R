@@ -1,12 +1,15 @@
 library(tidyverse)
 
+#####Veg data preparation------
+# load the data
 veg <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
+# renaming columns
 colnames(veg) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
+######Cleaning veg data------
 # Ensuring factors are appropriate
 veg_list <- unique(veg$spp)
 ## Species code strings of concern:
-
 ## 1. SMI RAC (4th letter?)
 grep("^[A-z]{0,3}\\s[A-z]{3}", veg_list, value = TRUE) # list of 7
 grep("^[A-z]{4}\\s[A-z]{3}", veg_list, value = TRUE) # list of 553
@@ -30,4 +33,40 @@ grep("[0-9]", veg_list, value = TRUE) # yields DICR SC0
 veg <- veg %>%
   mutate(spp = gsub(" {2,}", " ", spp),
          spp = gsub("0", "O", spp),
-         spp = gsub("^SMI\\sRAC", "^SMIL\\sRAC", spp))
+         spp = gsub("^SMI\\sRAC", "^SMIL\\sRAC", spp)) %>%
+  mutate(location = as.factor(location))
+
+##### Extra Exploration
+# NOTE that RF has a few things dropped, location may read:
+## "RF Control - dropped"
+## or "RF clearcur dropped"
+
+##### SHANNON CALCULATIONS------------------------------------
+######Shannon per plot------
+totalShannon <- veg %>%
+  # Sum percent cover when the same species reoccurs across multiple EC levels
+  group_by(location, treatment, NFI_id, date, meas_seq, spp) %>%
+  summarise(ec_spp_pct = sum(ec_spp_pct)) %>%
+  # Calculate Shannon Index and richness
+  group_by(location, treatment, NFI_id, date, meas_seq) %>%
+  mutate(pi = ec_spp_pct/sum(ec_spp_pct),
+         shannon = - pi * log(pi)) %>%
+  summarise(total_pct = sum(ec_spp_pct),
+            richness = n(),
+            shannon = sum(shannon)) %>%
+  arrange(meas_seq, NFI_id)
+
+######Shannon grouped by plant type------
+groupShannon <- veg %>%
+  # Sum percent cover when the same species reoccurs across multiple EC levels
+  group_by(location, treatment, NFI_id, date, meas_seq, vegGroup, spp) %>%
+  summarise(ec_spp_pct = sum(ec_spp_pct)) %>%
+  # Calculate Shannon Index and richness
+  group_by(location, treatment, NFI_id, date, meas_seq, vegGroup) %>%
+  mutate(pi = ec_spp_pct/sum(ec_spp_pct),
+         shannon = - pi * log(pi)) %>%
+  summarise(total_pct = sum(ec_spp_pct),
+            richness = n(),
+            shannon = sum(shannon)) %>%
+  arrange(meas_seq, NFI_id)
+
