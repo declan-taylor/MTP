@@ -1,0 +1,16 @@
+location,treatment,TREATMENT,NFI_id,FIELD PLOT NO.
+AF,30% retention,30% retention,2508001,ICH1
+AF,clearcut,clearcut,2508002,ICH2
+AF,control,control,2508003,ICH3
+AF,seed tree,seed tree,2508004,ICH4
+AF,30% retention,60% retention,2508005,ICH5
+AF,control,control,2508006,IDF1
+AF,30% retention,30% retention,2508007,IDF2
+AF,60% retention,60% retention,2508008,IDF3
+AF,seed tree,seed tree,2508009,IDF4
+AF,clearcut,clearcut,2508010,IDF5
+AF,sbs - burn,seed tree (burn),2508011,SBS1
+AF,sbs - burn,30% retention (burn),2508012,SBS2
+AF,sbs - burn,60% retention (burn),2508013,SBS3
+AF,sbs - burn,clearcut (burn),2508014,SBS4
+AF,sbs - burn,control (burn),2508015,SBS5
