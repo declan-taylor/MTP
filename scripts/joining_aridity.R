@@ -41,6 +41,7 @@ climateNFI <- full_join(
          NFI_id = "NFI_PLOT") %>%
   filter(!grepl("burn", treatment)
          , !grepl("dropped", treatment)) %>%
-  mutate(treatment = as.factor(treatment))
+  mutate(treatment = as.factor(treatment),
+         AHM = as.factor(AHM))
 
 rm(plot_IDs, climate)
