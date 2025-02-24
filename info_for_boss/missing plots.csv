@@ -1,0 +1,12 @@
+location,treatment,field plot no.,meas_seq
+JAF,control,all controls,1
+NAR,seed tree,all seed tree plots,1
+NAR,control,all,1
+JP,control,all,1
+MK,seed tree,8,1
+MK,control,all,1
+RF,control,all,1
+RF,30% retention,13,1
+RF,clearcut,14,1
+RF,60% retention,15,1
+AF,control,all,1

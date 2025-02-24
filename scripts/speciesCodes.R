@@ -1,0 +1,23 @@
+# Coastal variation
+View(veg %>%
+  filter(spp == "PSEU MEN MEN") %>%
+  select(location, spp, EC_id, date, NFI_id)
+) # All at MK except notably JP 2021-SEP-13 NFI# 2503012
+
+# Interior variation
+View(veg %>%
+       filter(spp == "PSEU MEN GLA") %>%
+       select(location, spp, EC_id, date, NFI_id)
+) # Pretty much all the time.
+
+# No variation given
+View(veg %>%
+       filter(spp == "PSEU MEN") %>%
+       select(location, spp, EC_id, date, NFI_id)
+) # Only once, 2019-JUN-24 NFI# 2508001
+
+View(veg %>%
+       filter(spp == "PSEU MEN MEN" | spp == "PSEU MEN GLA" | spp == "PSEU MEN") %>%
+      filter(location == "MK") %>%
+       select(location, spp, EC_id, date, NFI_id)
+) # Malcolm Knapp has all PSEU MEN MEN except NFI# 2504010 which has an A-layer tree
