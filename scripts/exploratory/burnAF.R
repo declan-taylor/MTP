@@ -80,7 +80,7 @@ burnAF <- burn %>%
           .by = c(forest_type, treatment, NFI_id, AHM, meas_seq, vegGroup, spp))%>%
   arrange(forest_type, meas_seq)
 
-write_csv(burnAF, "./info_for_boss/AF_data.csv")
+#write_csv(burnAF, "./info_for_boss/AF_data.csv")
 
 # Subset the burn data to disregard treatment information.
 burn_noTreatment <- burnAF %>%
