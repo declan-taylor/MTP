@@ -24,7 +24,7 @@ unique(sgl_space) # 554 long, compared to 577 for dbl_space
 ### 3. NUMBERS, zero(0) INSTEAD OF letter O------
 grep("[0-9]", veg_list, value = TRUE) # yields DICR SC0
 
-### 4. NFI 2508005 treatment value------
+### 4. NFI and veg data treatment discrepancies ------
 # Noticing that there are discrepancies between NFI and veg data treatment 
 # labels. Notably NFI 2508005 is 30% retention in veg data and 60% retention in 
 # the NFI data. Printing the discrepancies for Jean.
@@ -69,6 +69,12 @@ discrepancyAF <- veg %>%
 # write_csv(discrepancyAF,
 #          "./info_for_boss/AlexFraser_site_discrepancy.csv",
 #          append = FALSE)
+
+# Noticing that for 2507004 and 2507005, the NFIclimate sheet calls 004 "seed" and 005 
+# "60%", and the veg sheet vice versa. 2025.02.24 confirmed with Jean that the
+# climateNFI sheet is correct.
+View(veg %>% dplyr::filter(NFI_id == "2507004" | NFI_id == "2507005"))
+View(climateNFI %>% dplyr::filter(NFI_id == "2507004" | NFI_id == "2507005"))
 
 rm(treatmentTerminology, discrepancyAF, veg_list)
 ### 5. Missing measurements------

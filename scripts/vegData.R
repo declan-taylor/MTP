@@ -40,15 +40,24 @@ veg <- bind_rows(veg2017_2021
          spp = gsub("0", "O", spp),
          spp = gsub("^SMI\\sRAC", "^SMIL\\sRAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
+         spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
          # Adding var. latifolia to all of the lodgepole pine data, at all sites
          # except Malcolm Knapp (MK).
          spp = case_when(
            location != "MK" ~ gsub("^(PINU CON)$", "\\1 LAT", spp),
            .default = spp)
          ) %>%
-  mutate(treatment = case_when(
-    NFI_id == 2508005 ~ "60% retention",
-     .default = treatment)) %>%
+  mutate(
+    treatment = case_when(
+      NFI_id == 2508005 ~ "60% retention",
+      NFI_id == 2507004 ~ "seed tree",
+      NFI_id == 2507005 ~ "60% retention",
+      .default = treatment),
+    vegGroup = case_when(
+      # Replacing trees in the D layer with germinant conifer status.
+      EC_id == "D" & vegGroup == "TREE" ~ "CONIFER GERMINANT",
+      .default = vegGroup),
+    ) %>%
   filter(!grepl("burn", treatment)
          , !grepl("dropped", treatment)) %>%
   mutate(location = as.factor(location),
@@ -56,7 +65,8 @@ veg <- bind_rows(veg2017_2021
          plotType = as.factor(plotType),
          EC_id = as.factor(EC_id),
          spp = as.factor(spp),
-         vegGroup = as.factor(vegGroup)
+         vegGroup = as.factor(vegGroup),
+         meas_seq = as.factor(meas_seq)
   )
 
 rm(veg2017_2021, veg_2024)
