@@ -1,0 +1,58 @@
+Richness summarised across all the cleaned vegetation data. ,,,,,,,,
+NA values indicate a single NFI plot measurement with no instances of that veg group recorded.,,,,,,,,
+,,,,,,,,
+location,treatment,NFI_id,meas_seq,BRYOID,HERB,SHRUB,TREE,TOTAL
+MK,30% retention,2504001,0,2,NA,NA,3,6
+PH,60% retention,2507006,0,NA,12,3,2,17
+RF,60% retention,2505010,0,2,4,NA,4,10
+MK,clearcut,2504004,0,3,3,NA,3,9
+NAR,control,2502005,0,4,7,NA,3,14
+JAF,30% retention,2501005,1,NA,13,4,3,19
+JP,30% retention,2503009,1,NA,8,5,4,17
+MK,30% retention,2504001,1,NA,1,NA,1,2
+MK,30% retention,2504007,1,3,NA,3,NA,6
+NAR,30% retention,2502004,1,NA,1,NA,NA,1
+RF,30% retention,2505004,1,5,7,10,NA,22
+RF,30% retention,2505012,1,NA,6,6,3,15
+RF,30% retention,2505016,1,NA,13,13,3,29
+MK,60% retention,2504003,1,NA,1,1,3,5
+RF,60% retention,2505011,1,NA,4,2,2,8
+AF,clearcut,2508002,1,NA,11,5,2,18
+JAF,clearcut,2501002,1,NA,22,3,2,27
+JAF,clearcut,2501006,1,NA,16,3,2,21
+JP,clearcut,2503006,1,NA,3,5,4,12
+MK,clearcut,2504004,1,NA,1,1,NA,2
+MK,clearcut,2504006,1,NA,1,1,NA,2
+NAR,clearcut,2502001,1,NA,1,NA,NA,1
+PH,clearcut,2507001,1,2,9,1,NA,13
+RF,clearcut,2505008,1,NA,6,8,4,18
+RF,clearcut,2505009,1,NA,3,6,2,11
+VEN,clearcut,2509007,1,NA,13,2,NA,15
+AF,seed tree,2508009,1,7,11,2,NA,21
+JAF,seed tree,2501008,1,NA,17,3,3,23
+JAF,seed tree,2501012,1,NA,18,3,2,23
+JP,seed tree,2503003,1,NA,11,6,3,20
+MK,seed tree,2504002,1,NA,3,2,1,6
+MK,seed tree,2504008,1,NA,3,2,NA,5
+PH,seed tree,2507004,1,NA,12,1,1,14
+PH,seed tree,2507007,1,5,8,NA,3,16
+RF,seed tree,2505001,1,NA,11,10,2,23
+RF,seed tree,2505018,1,NA,11,5,2,18
+TB,seed tree,2506002,1,NA,13,10,2,25
+NAR,30% retention,2502004,2,NA,9,3,2,14
+RF,30% retention,2505004,2,NA,22,17,NA,40
+RF,30% retention,2505006,2,NA,23,14,3,40
+NAR,60% retention,2502003,2,NA,14,10,4,29
+JAF,clearcut,2501002,2,NA,31,3,NA,34
+JAF,clearcut,2501006,2,2,25,7,NA,34
+NAR,clearcut,2502001,2,NA,5,8,4,17
+PH,clearcut,2507001,2,NA,14,2,1,17
+RF,clearcut,2505017,2,NA,10,15,3,29
+TB,clearcut,2506003,2,1,20,10,NA,31
+VEN,clearcut,2509005,2,NA,15,2,1,18
+VEN,clearcut,2509007,2,NA,20,6,NA,26
+NAR,control,2502005,2,NA,3,NA,3,6
+JP,seed tree,2503003,2,NA,15,15,5,35
+NAR,seed tree,2502002,2,NA,8,8,2,20
+RF,seed tree,2505018,2,NA,23,19,3,46
+VEN,seed tree,2509006,2,6,25,4,NA,36
