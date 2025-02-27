@@ -7,38 +7,6 @@ veg_all <- left_join(veg,
                      climateNFI,
                      by = c("NFI_id", "treatment"))
 
-# CLIMATE FIGURES----
-## rainfall and temp 1----
-ggplot(climateNFI) +
-  geom_col(aes(x = AHM,
-               y = MAP/400),
-           fill = "#8dcfec",
-           alpha = 0.1,
-           position = "jitter")+
-  geom_point(aes(x = AHM,
-                 y = MAT,
-                 colour = LOCATION,
-                 fill = LOCATION,
-                 size = `Mean warmest month temp` - `Mean coldest month temp`),
-                 alpha = 0.1)+
-    scale_size(range = c(3, 25)) +
-  geom_point(aes(x = AHM,
-                 y = MAT,
-                 colour = LOCATION),
-             size = 2) +
-  scale_y_continuous(sec.axis = sec_axis(~ . * (max(climateNFI$MAP)/max(climateNFI$MAT)), 
-                                         name = "Rainfall(mm)"))+
-  guides(size = "none") +
-  labs(fill = "Site",
-       colour = "Site",
-       linetype = NULL,
-       x = "Aridity (AHM)",
-       y = "Temperature (ºC)") +
-  theme_bw()+
-  # Remove gridlines
-  theme(panel.grid.major = element_blank(),
-        panel.grid.minor = element_blank())
-  
 # SHANNON FIGURES ----  
 ## 1. Points and trendlines----
   ggplot(totalShannon,
