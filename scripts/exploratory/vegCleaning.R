@@ -77,7 +77,7 @@ View(veg %>% dplyr::filter(NFI_id == "2507004" | NFI_id == "2507005"))
 View(climateNFI %>% dplyr::filter(NFI_id == "2507004" | NFI_id == "2507005"))
 
 rm(treatmentTerminology, discrepancyAF, veg_list)
-### 5. Missing measurements------
+### 5. MISSING MEASUREMENTS ------
 # Several plots don't have all 3 measurement sequence values, i.e., RF 2505016
 # was done in 2018 (0) and 2020 (2) but not in between? Is 2 actually 1?
 
@@ -106,7 +106,7 @@ missing_data <- anti_join(
 #          "./info_for_boss/missing plots.csv",
 #          append = FALSE)
 
-### 5. Duplicated measurements------
+### 6. DUPLICATE MEASUREMENTS------
 duplicate_meas_list <-
   veg %>%
   select(location:meas_seq) %>%
@@ -218,3 +218,35 @@ veg %>%
 #
 # NOTE that AF has burned, location may read:
 ## SBS - burn OR seed tree (burn), 30% retention (burn), clearcut (burn), 60% retention (burn) at Alex Fraser
+
+# DOUBLE CHECKING VEG CALCULATIONS----
+## 1. looking for high % cover in clearcuts
+groupShannon %>%
+  filter(treatment == "clearcut", total_pct > 5, meas_seq != 0, vegGroup == "TREE")
+
+write_csv(groupShannon %>%
+            filter(treatment == "clearcut", total_pct > 5, meas_seq != 0, vegGroup == "TREE"),
+          file = "./info_for_boss/clearcut_info.csv")
+
+veg %>%
+  filter(NFI_id == 2504004, vegGroup == "TREE", meas_seq == 2)
+
+## 2. Richness calculations
+richness %>%
+  mutate(check_total = BRYOID + SHRUB + HERB + TREE) %>%
+  filter(TOTAL != check_total) %>%  # 20 of the total richness
+  mutate(check_total = check_total + GERMINANT) %>%
+  filter(TOTAL != check_total) %>%
+  mutate(check_total = check_total - GERMINANT) %>%
+  mutate(difference = TOTAL - check_total) 
+  # Difference between total and check_total is less than richness of germinants.
+
+## 3. Missing veg groups
+shannon %>% 
+  filter(is.na(BRYOID) | is.na(HERB) | is.na(SHRUB) | is.na(TREE))
+
+write_csv(
+richness %>% select(-c(GERMINANT)) %>%
+  filter(is.na(BRYOID) | is.na(HERB) | is.na(SHRUB) | is.na(TREE)) %>% 
+  arrange(meas_seq, treatment)
+, file = "./info_for_boss/missing_veg.csv")

@@ -36,11 +36,15 @@ colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "
 veg <- bind_rows(veg2017_2021
                  , veg_2024) %>%
   ungroup() %>%
+  # Fix the species codes
   mutate(spp = gsub(" {2,}", " ", spp),
          spp = gsub("0", "O", spp),
-         spp = gsub("^SMI\\sRAC", "^SMIL\\sRAC", spp),
+         spp = gsub("^SMI RAC$", "SMIL RAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
          spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
+         # Set the unknowns to work with the 4-letter genus system.
+         spp = gsub("MOSS UNK", "UNKN MOSS", spp),
+         spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
          # Adding var. latifolia to all of the lodgepole pine data, at all sites
          # except Malcolm Knapp (MK).
          spp = case_when(
@@ -49,14 +53,22 @@ veg <- bind_rows(veg2017_2021
          ) %>%
   mutate(
     treatment = case_when(
+      # Fix mixed up treatments
       NFI_id == 2508005 ~ "60% retention",
       NFI_id == 2507004 ~ "seed tree",
       NFI_id == 2507005 ~ "60% retention",
       .default = treatment),
+    meas_seq = case_when(
+      # Fixed mixed up sequence-year matches
+      location == "RF" & meas_seq == 0 & grepl("2018", date) ~ 1,
+      .default = meas_seq
+    ),
     vegGroup = case_when(
       # Replacing trees in the D layer with germinant conifer status.
-      EC_id == "D" & vegGroup == "TREE" ~ "CONIFER GERMINANT",
+      EC_id == "D" & vegGroup == "TREE" ~ "GERMINANT",
+      vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
       .default = vegGroup),
+    
     ) %>%
   filter(!grepl("burn", treatment)
          , !grepl("dropped", treatment)) %>%
@@ -72,40 +84,74 @@ veg <- bind_rows(veg2017_2021
 rm(veg2017_2021, veg_2024)
 
 # SHANNON CALCULATIONS------------------------------------
-## Shannon per plot------
+## Shannon per plot
 totalShannon <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
-          .by = c(location, treatment, NFI_id, date, meas_seq, spp)) %>%
+          .by = c(location, treatment, NFI_id, meas_seq, spp)) %>%
   # Calculate Shannon Index and richness
-  group_by(location, treatment, NFI_id, date, meas_seq) %>%
+  group_by(location, treatment, NFI_id, meas_seq) %>%
   mutate(pi = ec_spp_pct/sum(ec_spp_pct),
          shannon = - pi * log(pi)) %>%
-  reframe(total_pct = sum(ec_spp_pct),
-            richness = n(),
+  reframe(richness = n_distinct(spp),
+          total_pct = sum(ec_spp_pct),
             shannon = sum(shannon)) %>%
   arrange(meas_seq, NFI_id)
 
-## Shannon grouped by plant type------
+## Shannon grouped by plant type
 groupShannon <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
-          .by = c(location, treatment, NFI_id, date, meas_seq, vegGroup, spp)) %>%
-  # Calculate Shannon Index and richness
-  group_by(location, treatment, NFI_id, date, meas_seq, vegGroup) %>%
+          .by = c(location, treatment, NFI_id, meas_seq, vegGroup, spp)) %>%
+  # Calculate Shannon Index and richness by group
+  group_by(location, treatment, NFI_id, meas_seq, vegGroup) %>%
   mutate(pi = ec_spp_pct/sum(ec_spp_pct),
          shannon = - pi * log(pi)) %>%
   reframe(total_pct = sum(ec_spp_pct),
-          richness = n(),
-          shannon = sum(shannon)) %>%
-  arrange(meas_seq, NFI_id)
+          richness = n_distinct(spp),
+          shannon = sum(shannon))
 
-## Attach aridity, lat, long, and elevation values to the veg data.------
+## Data frames for models ----
+# Loading climate data
 source("./scripts/joining_aridity.R")
 
-totalShannon <- left_join(totalShannon,
-                          climateNFI,
-                          by = c("NFI_id", "treatment"))
-groupShannon <- left_join(groupShannon,
-                          climateNFI,
-                          by = c("NFI_id", "treatment"))
+# Creating 0 row for 2502002 1-yr post, which actually had nothing living.
+NAR.2502002 <- 
+  groupShannon %>%
+  filter(NFI_id == 2502002, meas_seq == 1) %>%
+  mutate(total_pct = 0,
+         richness = 0,
+         shannon = 0) %>%
+  add_row(location = factor("NAR"), treatment = factor("seed tree"), NFI_id = 2502002, meas_seq = factor("1"), vegGroup = "TOTAL", total_pct = 0, richness = 0, shannon = NA)
+
+shannon <- groupShannon %>%
+  ungroup() %>%
+  # Add the total rows back in.
+  bind_rows(totalShannon%>%
+              mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(NAR.2502002) %>%
+  # Transform data to make each veg Group it's own column.
+  pivot_wider(id_cols = c("location", "treatment", "NFI_id", "meas_seq"),
+              names_from = vegGroup,
+              #names_prefix = "shannon",
+              values_from = shannon) %>%
+  left_join(climateNFI,
+            by = c("NFI_id", "treatment"))
+
+richness <- groupShannon %>%
+  ungroup() %>%
+  # Add the total rows back in.
+  bind_rows(totalShannon%>%
+              mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(NAR.2502002) %>%
+  # Transform data to make each veg Group it's own column.
+  pivot_wider(id_cols = c("location", "treatment", "NFI_id", "meas_seq"),
+              names_from = vegGroup,
+              #names_prefix = "shannon",
+              values_from = richness) %>%
+  # NA indicates richness = 0.
+  replace(is.na(.), 0) %>%
+  left_join(climateNFI,
+            by = c("NFI_id", "treatment"))
+
+rm(NAR.2502002)
