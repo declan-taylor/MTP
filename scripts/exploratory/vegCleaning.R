@@ -106,7 +106,7 @@ missing_data <- anti_join(
 #          "./info_for_boss/missing plots.csv",
 #          append = FALSE)
 
-#### 5b. Duplicated measurements------
+### 5. Duplicated measurements------
 duplicate_meas_list <-
   veg %>%
   select(location:meas_seq) %>%
@@ -114,17 +114,100 @@ duplicate_meas_list <-
   arrange(location, treatment, NFI_id, meas_seq, date) %>%
   group_by(location, treatment, NFI_id,  meas_seq) %>%
   filter(n() > 1)
+  
+pre.log.duplicates.AF <- duplicate_meas_list %>%
+  ungroup() %>%
+  left_join(groupShannon %>%
+              filter(vegGroup == "TREE") %>%
+              select(NFI_id, date, richness, shannon, total_pct),
+            by = c("NFI_id", "date")) %>%
+  mutate(year = as.factor(sub("^([0-9]{4}).*", "\\1", date))) %>%
+  filter(meas_seq == 0) %>%
+  pivot_wider(id_cols = c("location", "treatment", "NFI_id", "meas_seq"),
+              names_from = year,
+              values_from = c("total_pct", "richness", "shannon"))
 
 duplicate_meas <- veg %>%
   semi_join(duplicate_meas_list, by = c("NFI_id", "meas_seq")) %>%
   arrange(location, treatment, NFI_id, meas_seq, date)
 
+# New tactic to hunt for idential lines of data, except for the date and measurement sequence.
+duplicates <- janitor::get_dupes(veg,
+                                 c(location, treatment, plotType, EC_id, sppIndex, spp, ec_spp_pct, vegGroup)) %>%
+  arrange(NFI_id, EC_id, meas_seq, sppIndex) # exploring Janitor dupe tags
+
+exact.duplicates <- janitor::get_dupes(veg,
+                                 c(location, treatment, plotType, EC_id, sppIndex, spp, ec_spp_pct, vegGroup, NFI_id, date, meas_seq)) %>%
+  arrange(NFI_id, EC_id, meas_seq, sppIndex) # exploring Janitor dupe tags
+
+duplicates <- veg %>%
+  filter(location == "RF" & EC_id == "A") %>%
+  arrange(NFI_id, EC_id, meas_seq, sppIndex) # honing in on Redfish
+
 #write_csv(duplicate_meas_list,
 #          "./info_for_boss/duplicate_measurements_list.csv",
 #          append = FALSE)
-#write_csv(duplicate_meas,
+# write_csv(pre.log.duplicates.AF,
+#          "./info_for_boss/pre logging duplicates AF.csv")
+# write_csv(duplicates,
 #          "./info_for_boss/duplicate_measurements_data.csv",
 #          append = FALSE)
+
+#### Final comparison to Jean's data----
+# FEB 26 NOTE TO SELF. Do this again with the 2018 and 2016 data merged.
+# Load Jean's grouped data
+vegJean <- read_csv("./data/vegetation/veg_byGroup_2017-2021.csv") %>%
+  mutate(meas_seq = as.factor(case_when(
+    `yrs POSTLOG` == "pre" ~ 0,
+    `yrs POSTLOG` == "1" ~ 1,
+    `yrs POSTLOG` == "3" ~ 2
+    ))) %>%
+  rename(vegGroup = GROUP,
+         location = LOC,
+         NFI_id = NFI_PLOT) %>%
+  select(-c("yrs POSTLOG", "group #", "TREAT"))
+
+coalesceVeg <- groupShannon %>%
+  bind_rows(totalShannon%>%
+              mutate(vegGroup = "TOTAL")) %>%
+  arrange(location, NFI_id, meas_seq, vegGroup) %>%
+  left_join(vegJean,
+            by = c("location", "NFI_id", "meas_seq", "vegGroup")) %>%
+  filter(vegGroup != "TOTAL")
+  
+# It appears someone has ignored the 0.1% measurements at JAF and JP for the 1yr post data.
+coalesceVeg %>%
+  filter(richness > RICHNESS &
+        total_pct > `% COVER`)
+
+coalesceVeg %>% 
+  filter(richness > RICHNESS & total_pct > `% COVER`) %>%
+  group_by(treatment) %>%
+  tally() # Not done to any controls. 
+
+veg %>%
+  filter(ec_spp_pct == 0.1
+         , treatment == "control",
+         location == "JP"
+         ) %>%
+  distinct(NFI_id, meas_seq, .keep_all = TRUE) # Confirm that ditching the 0.1s was done quite selectively.
+## 295 rows total: this means that there are 295 plot records with 1 or more species 
+## at 0.1%, far more than what is excluded (39 instances).
+## 0.1% occurred in 41 times control NFI observations, including 6 times at JAF 
+## (B2, C), and 5 times at JP (A, B2, C)
+
+## RESULT: we will be including the 0.1s.
+
+# Looking at missing / duped cover data.
+coalesceVeg %>% # 12 instances where jean's tree % cov is much larger than mine.
+  filter((total_pct+3) < `% COVER` & vegGroup == "TREE"
+         & !(location == "AF" & meas_seq == 0)) # ignore year 0 AF, I have to coalese the 2018 values data.
+
+veg %>%
+  filter(vegGroup == "TREE" & NFI_id == 2503001 & meas_seq == 2) 
+# JP 2503001 I'm missing a bit of data it seems. Richness is the same. It's fine. Doesn't match pervious data.
+# TB 2506001 is missing it's A layer, as noted by Jean. It's a copy of the 2021 (1 yr post) data.
+# TB 2506009 is missing its A layer, it's a copy of the 2021 (1 yr post) data.
 
 
 ##### Extra Exploration

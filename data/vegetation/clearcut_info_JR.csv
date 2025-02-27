@@ -1,0 +1,19 @@
+Investigation of clearcuts with more than 5% TREE cover.,,,,,,,,,,,
+,,,,,,,,,,,
+,,,,,,,,,,,
+,,,,,,,,,,,
+location,treatment,NFI_id,meas_seq,vegGroup,total_pct,richness,shannon,Notes,,,
+,,,,,,,,,,,
+AF,clearcut,2508010,1,TREE,6.6,3,1.093874253,2% paper birch in A level,,,"ok, they left some birch uncut"
+,,,,,,,,,,,
+JP,clearcut,2503002,2,TREE,13.2,4,0.621037225,10% paper birch in B1,,,It sprouted like crazy
+,,,,,,,,,,,"ok, it sprouted like crazy"
+MK,clearcut,2504004,2,TREE,5.3,4,0.279704173,5% doug fir in B2,,,ok
+,,,,,,,,,,,
+MK,clearcut,2504014,2,TREE,7.7,4,0.377028065,7% doug fir in B2,,,ok
+,,,,,,,,,,,
+RF,clearcut,2505008,1,TREE,19,4,0.733541749,"15% western red cedar in B1,  only 0.5% in the 3yr post.",,,I can't explain this. Likely data entry or recording error in field. Unlikley to be 15% in yr 1. Change yr 1 to 0.5%.
+,,,,,,,,,,,
+VEN,clearcut,2509005,1,TREE,10,1,0,"5% doug fir in A level, 5% doug fir in B1",,,ok
+,,,,,,,,,,,
+VEN,clearcut,2509005,2,TREE,28,1,0,"20% doug fir in A, 8% in B1Ðcanopy regrowth?",,,Very unlikey to be 20% in A layer. Change it to 5%.  B1 is ok.
