@@ -25,7 +25,7 @@ View(veg %>%
 
 
 
-
+# COLL LIN only appears in the 2024 data, COLL PAR is the only one pre 2024.
 # COLL LIN
 unique(grep("^COLL.*", veg_2024$SPECIES, value = TRUE))
 unique(grep("^COLL.*", veg2017_2021$SPP, value = TRUE))

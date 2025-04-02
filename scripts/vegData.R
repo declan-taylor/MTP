@@ -65,8 +65,9 @@ veg <- bind_rows(veg2017_2021
          spp = gsub("0", "O", spp),
          spp = gsub("^SMI RAC$", "SMIL RAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
+         spp = gsub("^PSEU MEN$", "PSEU MEN MEN", spp),
          spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
-         # Set the unknowns to work with the 4-letter genus system.
+         # Set the unknowns to work with the 4-letter genus system. Could make these more general.
          spp = gsub("MOSS UNK", "UNKN MOSS", spp),
          spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
          # Adding var. latifolia to all of the lodgepole pine data, at all sites
@@ -76,45 +77,60 @@ veg <- bind_rows(veg2017_2021
            .default = spp)
          ) %>%
   mutate(
+    # Fix treatment and sequence year irregularities
     treatment = case_when(
       # Fix mixed up treatments
       NFI_id == 2508005 ~ "60% retention",
       NFI_id == 2507004 ~ "seed tree",
       NFI_id == 2507005 ~ "60% retention",
-      .default = treatment),
+      .default = str_to_lower(treatment)),
     meas_seq = case_when(
       # Fixed mixed up sequence-year matches
       location == "RF" & meas_seq == 0 & grepl("2018", date) ~ 1,
       .default = meas_seq
     ),
+    # Replacing trees in the D layer with germinant conifer status.
     vegGroup = case_when(
-      # Replacing trees in the D layer with germinant conifer status.
       EC_id == "D" & vegGroup == "TREE" ~ "GERMINANT",
       vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
       .default = vegGroup),
-    
     ) %>%
-  filter(!grepl("burn", treatment)
-         , !grepl("dropped", treatment)) %>%
+  # Remove burned and dropped treatments
+  filter(!grepl("dropped", treatment)) %>%
   mutate(location = as.factor(location),
-         treatment = as.factor(str_to_lower(treatment)),
+         treatment = as.factor(treatment),
          plotType = as.factor(plotType),
          EC_id = as.factor(EC_id),
          spp = as.factor(spp),
          vegGroup = as.factor(vegGroup),
          meas_seq = as.factor(meas_seq)
-  )
+  ) %>%
+  mutate(
+    # order the factors properly
+    treatment = factor(treatment, levels=c('clearcut',
+                                    'seed tree',
+                                    '30% retention',
+                                    '60% retention', 
+                                    'control')),
+    # Create a numeric retention variable
+    retention = case_when(
+           treatment == "clearcut" ~ 0,
+           treatment == "seed tree" ~ 0.1,
+           treatment == "30% retention" ~ 0.3,
+           treatment == "60% retention" ~ 0.6,
+           treatment == "control" ~ 1)
+    )
 
 rm(veg2017_2021, veg_2024)
 
 # SHANNON CALCULATIONS------------------------------------
-## Shannon per plot
-totalShannon <- veg %>%
+## Calculating shannon and richness per plot----
+total_calcs <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
-          .by = c(location, treatment, NFI_id, meas_seq, spp)) %>%
+          .by = c(location, retention, treatment, NFI_id, meas_seq, spp)) %>%
   # Calculate Shannon Index and richness
-  group_by(location, treatment, NFI_id, meas_seq) %>%
+  group_by(location, treatment, retention, NFI_id, meas_seq) %>%
   mutate(pi = ec_spp_pct/sum(ec_spp_pct),
          shannon = - pi * log(pi)) %>%
   reframe(richness = n_distinct(spp),
@@ -122,60 +138,122 @@ totalShannon <- veg %>%
             shannon = sum(shannon)) %>%
   arrange(meas_seq, NFI_id)
 
-## Shannon grouped by plant type
-groupShannon <- veg %>%
+## Calculating shannon and richness per veg group----
+group_calcs <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
-          .by = c(location, treatment, NFI_id, meas_seq, vegGroup, spp)) %>%
+          .by = c(location, treatment, retention, NFI_id, meas_seq, vegGroup, spp)) %>%
   # Calculate Shannon Index and richness by group
-  group_by(location, treatment, NFI_id, meas_seq, vegGroup) %>%
+  group_by(location, treatment, retention, NFI_id, meas_seq, vegGroup) %>%
   mutate(pi = ec_spp_pct/sum(ec_spp_pct),
          shannon = - pi * log(pi)) %>%
   reframe(total_pct = sum(ec_spp_pct),
           richness = n_distinct(spp),
           shannon = sum(shannon))
 
-## Data frames for models ----
-# Loading climate data
-source("./scripts/joining_aridity.R")
-
+## Data frames for modelling ----
 # Creating 0 row for 2502002 1-yr post, which actually had nothing living.
 NAR.2502002 <- 
-  groupShannon %>%
+  group_calcs %>%
   filter(NFI_id == 2502002, meas_seq == 1) %>%
-  mutate(total_pct = 0,
-         richness = 0,
-         shannon = 0) %>%
-  add_row(location = factor("NAR"), treatment = factor("seed tree"), NFI_id = 2502002, meas_seq = factor("1"), vegGroup = "TOTAL", total_pct = 0, richness = 0, shannon = NA)
+  add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), 
+          vegGroup = factor(c("TOTAL", "BRYOID", "SHRUB", "HERB", "TREE", "GERMINANT")), total_pct = 0, richness = 0, shannon = 0)
 
-shannon <- groupShannon %>%
+# Creating pre-logging data
+pre_logging <- bind_rows(
+  total_calcs %>%
+    filter(meas_seq == 0) %>% # pre logging at plot-level
+    mutate(vegGroup = as.factor("TOTAL")), # assign "TOTAL" veg Group
+  filter(group_calcs, meas_seq == 0), # pre logging by veg group
+)
+
+# Assemble datasets for analysis
+shannon <- group_calcs %>%
   ungroup() %>%
-  # Add the total rows back in.
-  bind_rows(totalShannon%>%
+  # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+  bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
   bind_rows(NAR.2502002) %>%
+  # Remove pre-logging from long data
+  filter(meas_seq != 0) %>%
   # Transform data to make each veg Group it's own column.
-  pivot_wider(id_cols = c("location", "treatment", "NFI_id", "meas_seq"),
+  pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq"),
               names_from = vegGroup,
               #names_prefix = "shannon",
               values_from = shannon) %>%
-  left_join(climateNFI,
+  # Add pre-logging as it's own column
+  left_join(pre_logging %>%
+              pivot_wider(id_cols = c("location", "treatment", "NFI_id"),
+                          names_from = vegGroup,
+                          names_prefix = "pre",
+                          values_from = shannon),
+            by = c("location", "treatment", "NFI_id")) %>%
+  # Add a canopy percent cover value in place of the treatment value.
+  left_join(veg %>%
+              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              reframe(canopy = sum(ec_spp_pct),
+                      .by = c(NFI_id, meas_seq)), # Creating canopy dataframe with join keys.
+            by = c("NFI_id", "meas_seq")) %>%
+  replace(is.na(.), 0) %>% # All NAs are true 0s.
+  # Add climate data
+  left_join(climateNFI %>%
+              select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
-richness <- groupShannon %>%
+richness <- group_calcs %>%
   ungroup() %>%
-  # Add the total rows back in.
-  bind_rows(totalShannon%>%
+  # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+  bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
   bind_rows(NAR.2502002) %>%
+  # Remove pre-logging from long data
+  filter(meas_seq != 0) %>%
   # Transform data to make each veg Group it's own column.
-  pivot_wider(id_cols = c("location", "treatment", "NFI_id", "meas_seq"),
+  pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq"),
               names_from = vegGroup,
               #names_prefix = "shannon",
               values_from = richness) %>%
-  # NA indicates richness = 0.
-  replace(is.na(.), 0) %>%
-  left_join(climateNFI,
+  # Add pre-logging back in as it's own column
+  left_join(pre_logging %>%
+              pivot_wider(id_cols = c("location", "treatment", "NFI_id"),
+                          names_from = vegGroup,
+                          names_prefix = "pre",
+                          values_from = richness),
+            by = c("location", "treatment", "NFI_id")) %>%
+  # Add a canopy percent cover value in place of the treatment value.
+  left_join(veg %>%
+              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              reframe(canopy = sum(ec_spp_pct),
+                      .by = c(NFI_id, meas_seq)),
+            by = c("NFI_id", "meas_seq")) %>%
+  replace(is.na(.), 0) %>% # All NAs are true 0s.
+  # Add climate data
+  left_join(climateNFI %>%
+              select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
-rm(NAR.2502002)
+veg_long <- group_calcs %>%
+  ungroup() %>%
+  add_row(filter(NAR.2502002, vegGroup != "TOTAL")) %>% # 2502002 has nothing alive
+  # Drop pre-logging
+  filter(meas_seq != 0,
+         vegGroup != "GERMINANT") %>%
+  # Add pre-logging back in as it's own column
+  left_join(pre_logging %>%
+              select(-c(retention, meas_seq, total_pct)) %>%
+              rename_with(~ paste0("pre_", .x), c(richness, shannon)),
+            by = c("location", "treatment", "NFI_id", "vegGroup")) %>%
+  # Create canopy column  
+  left_join(veg %>%
+              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              reframe(canopy = sum(ec_spp_pct),
+                      .by = c(NFI_id, meas_seq)),
+            by = c("NFI_id", "meas_seq")) %>%
+  replace(is.na(.), 0) %>% # All NAs are true 0s.
+  # Add climate data
+  left_join(climateNFI %>%
+              select(NFI_id, treatment, AHM, replicate),
+            by = c("NFI_id", "treatment"))
+
+
+rm(NAR.2502002, group_calcs, total_calcs, pre_logging)
