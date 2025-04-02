@@ -1,13 +1,37 @@
 library(tidyverse)
 
 # VEG DATA PREPARATION------
+## Loading climate data ----
+source("./scripts/joining_aridity.R")
+
 ## Loading data ----
 ## Load the 2017-2021 data
 veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
 # renaming columns
 colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
+### Addressing the burned data at Alex Fraser---- 
+# Jean and Suzanne decided to include this, so we need to repair the treatment
+# info upstream of the rest of the data cleaning.
 
-## Adding in 2024 data
+# Looking for the correct treatments from the climateNFI dataframe
+climateNFI %>%
+  select(c(NFI_id, treatment)) %>%
+  filter(NFI_id %in% unique(
+    (filter(veg2017_2021, grepl("burn", treatment)))$NFI_id # burned NFI_id plots
+    ))
+
+veg2017_2021 <- veg2017_2021 %>%
+  mutate(treatment = case_when(
+    NFI_id == 2508011 ~ "seed tree",
+    NFI_id == 2508012 ~ "30% retention",
+    NFI_id == 2508013 ~ "60% retention",
+    NFI_id == 2508014 ~ "clearcut",
+    NFI_id == 2508015 ~ "control",
+    .default = treatment
+  ))
+  
+
+### Adding in 2024 data----
 ## veg_2024 combines all of the 2024 files Jean gave me, which I've put in the 
 ## "raw 2024" folder. This process can easily be repeated for future years by
 # coalescing the data to the same format as the original veg data binding the 
