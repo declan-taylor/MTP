@@ -1,9 +1,0 @@
-location,treatment,TREATMENT,NFI_id,FIELD PLOT NO.
-AF,30% retention,60% retention,2508005,ICH5
-RF,rf clearcur dropped,clearcut-dropped,2505002,2
-RF,rf control - dropped,control-dropped,2505015,control4
-AF,sbs - burn,seed tree (burn),2508011,SBS1
-AF,sbs - burn,30% retention (burn),2508012,SBS2
-AF,sbs - burn,60% retention (burn),2508013,SBS3
-AF,sbs - burn,clearcut (burn),2508014,SBS4
-AF,sbs - burn,control (burn),2508015,SBS5
