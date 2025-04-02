@@ -50,14 +50,41 @@ rm(plot_IDs)
 ## 1b. Clean up burn data as we do in the vegData.R workflow.----
 burnAF <- burn %>%
   ungroup() %>%
+  # Fix the species codes
   mutate(spp = gsub(" {2,}", " ", spp),
          spp = gsub("0", "O", spp),
-         spp = gsub("^SMI\\sRAC", "^SMIL\\sRAC", spp),
+         spp = gsub("^SMI RAC$", "SMIL RAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
+         spp = gsub("^PSEU MEN$", "PSEU MEN MEN", spp),
+         spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
+         # Set the unknowns to work with the 4-letter genus system.
+         spp = gsub("MOSS UNK", "UNKN MOSS", spp),
+         spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
+         # Adding var. latifolia to all of the lodgepole pine data, at all sites
+         # except Malcolm Knapp (MK).
+         spp = case_when(
+           location != "MK" ~ gsub("^(PINU CON)$", "\\1 LAT", spp),
+           .default = spp)
   ) %>%
-  mutate(treatment = case_when(
-    NFI_id == 2508005 ~ "60% retention",
-    .default = treatment)) %>%
+  mutate(
+    # Fix treatment and sequence year irregularities
+    treatment = case_when(
+      # Fix mixed up treatments
+      NFI_id == 2508005 ~ "60% retention",
+      NFI_id == 2507004 ~ "seed tree",
+      NFI_id == 2507005 ~ "60% retention",
+      .default = treatment),
+    meas_seq = case_when(
+      # Fixed mixed up sequence-year matches
+      location == "RF" & meas_seq == 0 & grepl("2018", date) ~ 1,
+      .default = meas_seq
+    ),
+    # Replacing trees in the D layer with germinant conifer status.
+    vegGroup = case_when(
+      EC_id == "D" & vegGroup == "TREE" ~ "GERMINANT",
+      vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
+      .default = vegGroup),
+  ) %>%
   filter( location == "AF"
     #grepl("burn", treatment)
     ) %>%
@@ -74,16 +101,39 @@ burnAF <- burn %>%
   select(-c('treatment.x')) %>%
   rename(treatment = treatment.y) %>%
   mutate(forest_type = gsub("[0-9]", "", `FIELD PLOT NO.`)) %>%
-  select(forest_type, treatment, NFI_id, AHM, meas_seq, EC_id, vegGroup, spp, ec_spp_pct) %>%
+  select(forest_type, treatment, NFI_id, AHM, meas_seq, EC_id, vegGroup, spp, ec_spp_pct)
+
+burn_canopy <- burnAF %>%
   filter(EC_id == "A" | EC_id == "B1") %>%
+  reframe(spp_pct = sum(ec_spp_pct),
+          .by = c(forest_type, treatment, NFI_id, AHM, meas_seq, vegGroup, spp))
+
+burn_canopy_shannon <- burn_canopy %>%
+  mutate(pi = spp_pct/sum(spp_pct),
+         shannon = - pi * log(pi)) %>%
+  reframe(richness = n_distinct(spp),
+          total_pct = sum(spp_pct),
+          shannon = sum(shannon)
+          ,.by = c(forest_type, treatment, NFI_id, AHM, meas_seq)
+          )
+  
+burn_all <- burnAF %>%
   reframe(spp_pct = sum(ec_spp_pct),
           .by = c(forest_type, treatment, NFI_id, AHM, meas_seq, vegGroup, spp))%>%
   arrange(forest_type, meas_seq)
 
-#write_csv(burnAF, "./info_for_boss/AF_data.csv")
+burn_all_shannon <- burn_all %>%
+  mutate(pi = spp_pct/sum(spp_pct),
+         shannon = - pi * log(pi)) %>%
+  reframe(richness = n_distinct(spp),
+          total_pct = sum(spp_pct),
+          shannon = sum(shannon)
+          ,.by = c(forest_type, treatment, NFI_id, AHM, meas_seq)
+          )
+#write_csv(burn_canopy, "./info_for_boss/AF_data.csv")
 
 # Subset the burn data to disregard treatment information.
-burn_noTreatment <- burnAF %>%
+burn_noTreatment <- burn_canopy %>%
   reframe(spp_pct = sum(spp_pct),
           .by = c(forest_type, AHM, meas_seq, vegGroup, spp))%>%
   arrange(forest_type, spp, meas_seq)
@@ -151,7 +201,7 @@ ggsave("AF veg overview.png",
 ## 2b. Richness figure----
 burnRichness <-
 ggplot() +
-  geom_bar(data = burnAF %>%
+  geom_bar(data = burn_canopy %>%
                  reframe(spp = n(),
                          .by = c(forest_type, treatment, meas_seq, vegGroup)),
            aes(x = meas_seq,
@@ -176,7 +226,7 @@ ggplot() +
 ## 2c. Percent cover figure----
 burnCover <-
   ggplot() +
-  geom_col(data = burnAF %>%
+  geom_col(data = burn_canopy %>%
              reframe(tot_pct = sum(spp_pct),
                      .by = c(forest_type, treatment, meas_seq)),
            aes(x = meas_seq,
@@ -235,5 +285,23 @@ ggsave("AF cover and richness.png",
        device = "png",
        scale = 1.1)
 
+
+# 3. Burn Statistics----
+## 3a. canopy ANOVA
+canopy <- aov(shannon ~ forest_type, data = burn_canopy_shannon)
+summary(canopy)
+shapiro.test(resid(canopy)) # nope
+
+kruskal.test(shannon ~ forest_type, data = burn_canopy_shannon)
+FSA::dunnTest(shannon ~ forest_type, data = burn_canopy_shannon)
+TukeyHSD(canopy)
+
+## 3b. total ANOVA
+SBS <- aov(shannon ~ forest_type, data = burn_all_shannon)
+summary(SBS)
+shapiro.test(resid(SBS)) # p = 0.217
+TukeyHSD(SBS)
+
 # Remove all burn objects from the environment.
 rm(list = ls(pattern = "burn"))
+rm(SBS)
