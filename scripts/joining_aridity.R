@@ -38,10 +38,12 @@ climateNFI <- full_join(
          long = "Long",
          elev_m = "Elev (m)",
          treatment = "TREATMENT",
+         replicate = "REPLICATE",
          NFI_id = "NFI_PLOT") %>%
-  filter(!grepl("burn", treatment)
-         , !grepl("dropped", treatment)) %>%
-  mutate(treatment = as.factor(treatment),
-         AHM = as.factor(AHM))
+  filter(!grepl("dropped", treatment)) %>%
+  mutate(treatment = gsub("(.*)( \\(burn\\))", "\\1", treatment), # dropping "(burn) from the treatment level.
+         treatment = as.factor(treatment)
+         # , AHM = as.factor(AHM) # removing this because the models require AHM to be numeric.
+         )
 
 rm(plot_IDs, climate)
