@@ -29,7 +29,8 @@ df <- df %>%
       `P-value` >= 0.001 & `P-value` < 0.2 ~ sprintf("%.3f", `P-value`),
       `P-value` >= 0.2 ~ sprintf("%.2f", `P-value`)
     )
-  )
+  ) %>%
+  rename(`p-value` = `P-value`)
 
 # Convert ALL columns to character and replace NA with blank
 df <- df %>%
@@ -37,6 +38,17 @@ df <- df %>%
 
 # Create table
 df %>%
-  kbl(booktabs = TRUE, escape = FALSE, caption = "GLMM Model Summary") %>%
-  kable_styling(latex_options = c("hold_position", "striped"),
-                full_width = FALSE, position = "center")
+  select(-c(`Vegetation group`)) %>%
+  kbl(booktabs = TRUE, escape = FALSE, caption = "GLMM Model Summary") %>% 
+  pack_rows(
+    index = c("Whole community" = 9, 
+              "Whole community, separated by veg group" = 11, 
+              "Trees" = 8,
+              "Shrubs" = 10,
+              "Herbs" = 9,
+              "Bryoids" = 8
+    )) %>%
+    kable_styling(latex_options = c("hold_position"),
+                  full_width = FALSE, position = "center")
+
+kable(df)

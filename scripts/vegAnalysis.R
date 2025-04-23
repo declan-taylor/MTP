@@ -162,6 +162,10 @@ car::Anova(total.shannon)
 shannon.tot.emm <- emmeans(total.shannon, ~ treatment)
 pairs(shannon.tot.emm)
 
+#' Significant pairwise comparisons: 30 with control, seed tree with control 
+#' (both are higher). Control-clearcut is almost significant with clearcut 
+#' having higher shannon
+
 # Significance matrix (p-values in upper triangle, differences in lower):
 pwpm(shannon.tot.emm)
 
@@ -270,7 +274,7 @@ check_model(sim.skNrm) # fails the posterior check
 
 MuMIn::dredge(tree.shannon.twee) 
 
-# Dropping meas_seq shrinks AICc by 2, so no clear winner is present. Investigate
+# Dropping meas_seq shrinks AICc by < 2, so no clear winner is present. Investigate
 # via LRT.
 
 tree.shannon.step <- update(tree.shannon.twee, . ~ . - meas_seq)
@@ -280,10 +284,10 @@ plot(simulateResiduals(tree.shannon.step))
 check_model(tree.shannon.step)
 
 ### 2.3.5 final model ----
-summary(tree.shannon.step)
-car::Anova(tree.shannon.step)
+summary(tree.shannon.twee)
+car::Anova(tree.shannon.twee)
 
-shannon.tree.emm <- emmeans(tree.shannon.step, ~ treatment)
+shannon.tree.emm <- emmeans(tree.shannon.twee, ~ treatment)
 pairs(shannon.tree.emm)
 
 # Significance matrix (p-values in upper triangle, differences in lower):
@@ -431,6 +435,8 @@ pairs(shannon.herb.emm)
 
 
 
+### 2.5.5 herb model over time ------
+
 
 
 ## 2.6 BRYOIDS -----------------------------------------------------------------
@@ -495,6 +501,8 @@ car::Anova(bryoid.shannon.step)
 shannon.bryoid.emm <- emmeans(bryoid.shannon.step, ~ treatment)
 pairs(shannon.bryoid.emm)
 
+#' Every level is significantly higher than the clearcut. Most levels are 
+#' different between each other as well.
 
 
 
@@ -578,14 +586,10 @@ summary(total.richness)
 
 car::Anova(total.richness)
 
-richness.tot.emm <- emmeans(total.richness, ~ treatment)
-pairs(richness.tot.emm)
+pairs(emmeans(total.richness, ~ treatment))
 
-# Significance matrix (p-values in upper triangle, differences in lower):
-pwpm(richness.tot.emm)
-
-# Effect sizes, maybe lets not go this route.
-eff_size(richness.tot.emm)
+#' Only the clearcut-30 ret are significantly different, with 30 ret having the 
+#' highest richness. 60ret is very close to being significant.
 
 
 ##3.2  TREE  -------------------------------------------------------------------
@@ -645,10 +649,11 @@ summary(tree.richness)
 
 car::Anova(tree.richness)
 
-richness.tot.emm <- emmeans(tree.richness, ~ treatment)
-pairs(richness.tot.emm)
+pairs(emmeans(tree.richness, ~ treatment))
 
-pwpm(richness.tot.emm)
+#' 60% has significantly higher richness; the difference between 60 and control
+#' is also significant because control has relativley low richness.
+
 
 ## 3.3 SHRUB  ------------------------------------------------------------------
 
@@ -804,10 +809,10 @@ summary(herb.richness.step)
 
 car::Anova(herb.richness.step)
 
-richness.tot.emm <- emmeans(herb.richness.step, ~ treatment)
-pairs(richness.tot.emm)
+pairs(emmeans(herb.richness.step, ~ treatment))
 
-pwpm(richness.tot.emm)
+#' Most are significant because the control has incredibly low richness, 
+#' significantly different from all other levels.
 
 
 ## 3.5 BRYOID  ------------------------------------------------------------------
@@ -962,7 +967,130 @@ MuMIn::dredge(vegGroup.richness.2)
 # Drop the interaction term improves AICc by 3 <-!!! except that the model doesn't converge without the interaction.
 vegGroup.richness.drop <- update(vegGroup.richness.2, . ~ . - treatment:scale(AHM))
 
-# 4. Clean up ------------------------------------------------------------------
+
+
+
+#  ——————————————---------------------------------------------------------------
+
+# 4. Interaction exploration ---------------------------------------------------
+
+## 4.1 Total ----
+
+## 4.2 Trees ----
+
+## 4.3 Shrubs and herbs ------------
+#' Shrubs have a negative aridity effect that gets increasingly positive with 
+#' retention. The sign actually flips in complete retention so dryer sites are 
+#' predicted to have higher shannon and richness.
+
+### 4.3.1 shrub interaction plot ----
+
+# pulling `plot_interaction()` from vegModelPlots.R
+plot_interaction(shrub.shannon) + ylab("Linear predictor") + theme(legend.position = "none") + plot_interaction(shrub.richness) + theme(axis.title.y = element_blank())
+
+### 4.3.2 emtrends ----
+
+emtrends(shrub.shannon, pairwise ~ treatment, var = "AHM")
+emtrends(shrub.richness, pairwise ~ treatment, var = "AHM")
+
+
+
+#  ——————————————---------------------------------------------------------------
+
+# 5. Percent Cover (not done yet) ----------------------------------------------
+
+boxplot(veg_long$total_pct) # tons of upper outliers
+hist(veg_long$total_pct, breaks=30) # heavily tailed
+qqnorm(veg_long$total_pct)
+qqline(veg_long$total_pct) # small left skew apparent on qqplot; treat as gaussian
+
+explore_variables(richness, "TOTAL", c("AHM","canopy", "retention", "preTOTAL", "BRYOID", "HERB", "SHRUB", "TREE", "GERMINANT"))
+
+fitdistrplus::plotdist((veg_long$total_pct
+                        ))
+# Pretty linear relationships for all veg groups except Germinant.
+# AHM peaks. Retention flat.
+
+ggplot(aes(x = canopy,
+           y = TOTAL,
+           colour = meas_seq,
+           group = meas_seq),
+       data = richness)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) # meas_seq has different slopes and intercepts.
+
+#### 4.0.1 Colinearity check ----
+
+car::vif(lm(TOTAL ~ scale(AHM) * treatment + preTOTAL, data = richness)) 
+
+# nothing >= 5, but scale(AHM):treatment has a high GVIF with scale(AHM), 
+# indicating that this may be a problem.
+
+### 3.1.2 validation ----
+
+# total model, normal distribution
+
+total.richness <- glmmTMB(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
+                          data = richness,
+                          family = gaussian(),
+                          REML = FALSE,
+                          na.action = "na.fail")
+
+total.richness.lmer <- lme4::lmer(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
+                                  data = richness)
+
+# check_model
+sim <- simulateResiduals(total.richness)
+plot(sim)
+check_model(sim)
+
+# linear residuals examination:
+hist(resid(total.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
+
+testCategorical(sim, catPred = richness$treatment)
+testDispersion(sim)
+testOutliers(sim)
+
+qqnorm(resid(total.richness))
+qqline(resid(total.richness), col = "red")
+shapiro.test(resid(total.richness)) # p-value = 0.05807
+
+### 3.1.3 model selection -----
+# Models appear heteroscedastic. total.richness has by far the lowest AIC. 
+
+MuMIn::dredge(total.richness) # nothing to eliminate, ditching interaction term doesn't lower AICc
+
+
+### 3.1.4 final model ----
+
+summary(total.richness)
+
+car::Anova(total.richness)
+
+richness.tot.emm <- emmeans(total.richness, ~ treatment)
+pairs(richness.tot.emm)
+
+# Significance matrix (p-values in upper triangle, differences in lower):
+pwpm(richness.tot.emm)
+
+# Effect sizes, maybe lets not go this route.
+eff_size(richness.tot.emm)
+
+veg_long
+
+
+
+veg %>%
+  dplyr::reframe(richness = n_distinct(spp),
+                 .by = c(treatment, vegGroup)) %>%
+  arrange(treatment, vegGroup)
+  
+
+
+
+
+# 5. Clean up ------------------------------------------------------------------
 
 # The models that are kept all appear again in a separate, cleaner script. 
 # This script is just to show my work, so you can safely clear the global 

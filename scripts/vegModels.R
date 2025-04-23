@@ -16,16 +16,21 @@ library(glmmTMB)
 library(performance)
 library(DHARMa)
 library(emmeans)
+library(gtsummary)
 
 ## 1.1 Load data ----
-source("./scripts/vegData.R")
+
+# source("./scripts/vegData.R")
+
 # Drop RF replicate 4, since there are no pre-measurements at it.
 shannon <- filter(shannon, 
                   !(location == "RF" & replicate == 4)) # Removing the site with incomplete prelogging measurements
 richness <- filter(richness,
                    !(location =="RF" & replicate == 4))
 
+## 1.2 Object tracking (1/2) ----
 
+before <- ls()
 
 # 2. TOTAL  ------------------------------------------------------------------
 
@@ -34,7 +39,7 @@ richness <- filter(richness,
 total.shannon <- glmmTMB(TOTAL ~ scale(AHM) + treatment + preTOTAL + meas_seq + (1|location/replicate),
                          data = shannon,
                          family = gaussian(),
-                         REML = FALSE,
+                         REML = TRUE,
                          na.action = "na.fail")
 
 summary(total.shannon)
@@ -46,7 +51,7 @@ car::Anova(total.shannon)
 total.richness <- glmmTMB(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
                           data = richness,
                           family = gaussian(),
-                          REML = FALSE,
+                          REML = TRUE,
                           na.action = "na.fail")
 
 summary(total.richness)
@@ -60,9 +65,6 @@ pairs(shannon.tot.emm)
 # Significance matrix (p-values in upper triangle, differences in lower):
 pwpm(shannon.tot.emm)
 
-# Effect sizes, maybe lets not go this route.
-eff_size(shannon.tot.emm)
-
 
 
 # 3. BY vegGROUP --------------------------------------------------------------
@@ -73,16 +75,14 @@ vegGroup.shannon <- glmmTMB(shannon ~ relevel(vegGroup, ref = "TREE") + treatmen
                             start=list(psi=qlogis(1.2 - 1)), 
                             map = list(psi=factor(NA)),
                             ziformula = ~ meas_seq + pre_shannon,
-                            REML = FALSE,
-                            na.action = "na.fail")
+                            REML = TRUE)
 
-vegGroup.richness <- glmmTMB(richness ~ relevel(vegGroup, ref = "TREE") + treatment * scale(AHM) + pre_richness + meas_seq + (1|location/replicate),
+vegGroup.richness <- glmmTMB(richness ~ relevel(vegGroup, ref = "TREE") + scale(AHM) * treatment + pre_richness + meas_seq + (1|location/replicate),
                                data = veg_long,
                                family = nbinom1(link = "log"),
                                ziformula = ~ 1,
                                dispformula = ~ 1,
-                               REML = FALSE,
-                               na.action = "na.fail")
+                               REML = TRUE)
 
 
 # 4. TREE --------------------------------------------------------------
@@ -93,13 +93,12 @@ tree.shannon <- glmmTMB(TREE ~ scale(AHM) * treatment + preTREE + (1|location/re
                              start=list(psi=qlogis(1.3 - 1)), 
                              map = list(psi=factor(NA)),
                              ziformula = ~ treatment,
-                             na.action = "na.fail")
+                             REML = TRUE)
 
 tree.richness <- glmmTMB(TREE ~ scale(AHM) + treatment + meas_seq + preTREE + (1|location/replicate),
                          data = richness,
                          family = compois(link = "log"),
-                         REML = FALSE,
-                         na.action = "na.fail")
+                         REML = TRUE)
 
 # 5. SHRUBS ------------------------------------------------------------------
 
@@ -109,13 +108,12 @@ shrub.shannon <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq + 
                               #start=list(psi=qlogis(1.3 - 1)), 
                               #map = list(psi=factor(NA)),
                               ziformula = ~ 1,
-                              na.action = "na.fail")
+                              REML = TRUE)
 
 shrub.richness <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq + (1|location/replicate),
                           data = richness,
                           family = compois(link = "log"),
-                          REML = FALSE,
-                          na.action = "na.fail")
+                          REML = TRUE)
 
 
 # 6. HERBS -------------------------------------------------------------------
@@ -123,14 +121,12 @@ shrub.richness <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq +
 herb.shannon <- glmmTMB(HERB ~ scale(AHM) + treatment + preHERB + meas_seq + (1|location/replicate), 
                               data = shannon,
                               family = skewnormal(link = "identity"),
-                              #ziformula = ~ 1,
-                              na.action = "na.fail")
+                              REML = TRUE)
 
 herb.richness <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
                             data = richness,
                             family = nbinom2(link = "log"),
-                            REML = FALSE,
-                            na.action = "na.fail")
+                            REML = TRUE)
 
 
 # 7. BRYOIDS -------------------------------------------------------------------
@@ -139,11 +135,21 @@ herb.richness <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1
 bryoid.shannon <- glmmTMB(BRYOID ~ scale(AHM) + treatment + preBRYOID + meas_seq + (1|location/replicate), 
                                 data = shannon,
                                 family = skewnormal(link = "identity"),
-                                na.action = "na.fail")
+                                REML = TRUE)
 
 bryoid.richness <- glmmTMB(BRYOID ~ scale(AHM) + treatment + preBRYOID + meas_seq + (1|location/replicate),
                               data = richness,
                               family = nbinom1(link = "log"),
                               ziformula = ~ 1,
-                              REML = FALSE,
-                              na.action = "na.fail")
+                              REML = TRUE)
+
+
+# 8. Object tracking (2/2) -----------------------------------------------------
+modelList <- setdiff(ls(pattern = "\\."), before)
+rm(before)
+
+# 9. Model tables --------------------------------------------------------------
+#' See `reportChunks.R` for the code to produce model tables; they are rendered
+#' inline in report itself so no code is here.
+
+

@@ -1,19 +1,37 @@
+# VEGETATION DATA PREPARATION -----------------------------------------------------------
+#' @Description: Code that appears in the knitted `Veg Report.Rmd` but doesn't
+#' exist in a dedicated script. This script isn't intended to be run, rather it 
+#' is a stable backup of some of the code in the report.
+
+#' @Author Declan Taylor
+#' @Date 20 April 2024
+
+
+
+# 1. Data preparation --------------------------------------------------------
+
 library(tidyverse)
 
-# VEG DATA PREPARATION------
-## Loading climate data ----
+## 1.1 Loading climate data ----
+
 source("./scripts/joining_aridity.R")
 
-## Loading data ----
-## Load the 2017-2021 data
+
+## 1.2 Load the 2017-2021 data ----
+
 veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
 # renaming columns
 colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
-### Addressing the burned data at Alex Fraser---- 
+
+
+
+### 1.2.1 Addressing the burned data at Alex Fraser---- 
+
 # Jean and Suzanne decided to include this, so we need to repair the treatment
 # info upstream of the rest of the data cleaning.
 
 # Looking for the correct treatments from the climateNFI dataframe
+
 climateNFI %>%
   select(c(NFI_id, treatment)) %>%
   filter(NFI_id %in% unique(
@@ -31,11 +49,13 @@ veg2017_2021 <- veg2017_2021 %>%
   ))
   
 
-### Adding in 2024 data----
+## 1.3 Adding in 2024 data----
+
 ## veg_2024 combines all of the 2024 files Jean gave me, which I've put in the 
 ## "raw 2024" folder. This process can easily be repeated for future years by
 # coalescing the data to the same format as the original veg data binding the 
 # rows as I've done.
+
 veg_2024 <- list.files(path = "./data/vegetation/raw2024",
                       pattern = "*.csv", full.names = TRUE) %>%
   map(read_csv, show_col_types = FALSE) %>%  # Read each CSV
@@ -55,7 +75,7 @@ veg_2024 <- list.files(path = "./data/vegetation/raw2024",
 
 colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
-## Combine and cleaning data ----
+## 1.4 Combine and cleaning data ----
 ## For explanation of the modifications below, see `vegCleaning.R`
 veg <- bind_rows(veg2017_2021
                  , veg_2024) %>%
@@ -123,8 +143,10 @@ veg <- bind_rows(veg2017_2021
 
 rm(veg2017_2021, veg_2024)
 
-# SHANNON CALCULATIONS------------------------------------
-## Calculating shannon and richness per plot----
+# 2. SHANNON + RICHNESS CALCULATIONS  ------------------------------------------
+
+## 2.1 Calculating shannon and richness per plot----
+
 total_calcs <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
@@ -138,7 +160,7 @@ total_calcs <- veg %>%
             shannon = sum(shannon)) %>%
   arrange(meas_seq, NFI_id)
 
-## Calculating shannon and richness per veg group----
+## 2.2 Calculating shannon and richness per veg group ----
 group_calcs <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
@@ -151,8 +173,10 @@ group_calcs <- veg %>%
           richness = n_distinct(spp),
           shannon = sum(shannon))
 
-## Data frames for modelling ----
+# 3. Assemble the master data frames for modelling. ----
+
 # Creating 0 row for 2502002 1-yr post, which actually had nothing living.
+
 NAR.2502002 <- 
   group_calcs %>%
   filter(NFI_id == 2502002, meas_seq == 1) %>%
@@ -256,4 +280,4 @@ veg_long <- group_calcs %>%
             by = c("NFI_id", "treatment"))
 
 
-rm(NAR.2502002, group_calcs, total_calcs, pre_logging)
+rm(NAR.2502002, group_calcs, total_calcs, pre_logging, climateNFI)

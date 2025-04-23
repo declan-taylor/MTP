@@ -1,6 +1,7 @@
 # Comparing the use of treatment, retention, and canopy on the shannon data.
 
-# data prep----
+# 1. data prep -----------------------------------------------------------------
+
 can_ret <- shannon%>%
   mutate(treatment_ratio = canopy/(retention*100))
 
@@ -41,8 +42,8 @@ can_time <- group_calcs %>%
   mutate(treatment_ratio = canopy/(retention*100),
          group = row_number())
 
-# plots ----
-## violin plot of canopy vs retention ----
+# 2. plots ---------------------------------------------------------------------
+## 2.1 violin plot of canopy vs retention ----
 ggplot(data = can_ret,
        aes(treatment, canopy,
            colour = treatment)) +
@@ -55,6 +56,7 @@ ggplot(data = can_ret,
               alpha = 0.1)+
     geom_violin() +
     scale_y_continuous(limits = c(0, max(can_ret$canopy))) + 
+  theme_bw() +
   theme(panel.grid = element_blank()) +
   stat_summary(fun = mean,
                geom = "point",
@@ -63,7 +65,7 @@ ggplot(data = can_ret,
                alpha = 1) +
   facet_wrap(~ meas_seq)
 
-## boxplot retention ratio ----
+## 2.2 boxplot retention ratio ----
 ggplot(data = can_ret,
        aes(retention, treatment_ratio,
            colour = treatment,
@@ -75,6 +77,7 @@ ggplot(data = can_ret,
   geom_hline(yintercept = 1,
              colour = "grey60") +
   scale_y_continuous(limits = c(0,4))+
+  theme_bw() +
   theme(panel.grid = element_blank())
              
 # Explore the data
@@ -85,7 +88,7 @@ shannon %>%
     # retention == 0.3 & canopy > 50) # all meas_seq == 1; AF, JP, PH. All dropped to below 50% year 3. Many to below 30%.
     retention == 1.0 & canopy < 38)
 
-## canopy over time----
+## 2.3 canopy over time----
 ggplot(data = can_time,
        aes(meas_seq, canopy,
            group = NFI_id,
@@ -107,9 +110,12 @@ ggplot(data = can_time,
 
 
 
-# STATS ---------
-## BY CANOPY----
-### Total by canopy ----
+# 3. STATS ------------------------------------------------------------------------
+
+## 3.1 SHANNON BY CANOPY----
+
+### 3.1.1 TOTAL ----
+
 ggplot(data = shannon, 
        aes(canopy, TOTAL))+
   geom_jitter() +
@@ -118,6 +124,8 @@ ggplot(data = shannon,
 
 total.shannon.canopy <- update(total.shannon, . ~ . - treatment + canopy)
 
+#### 3.1.1.1 comparison ----
+
 sim <- simulateResiduals(total.shannon.canopy)
 plot(sim)
 check_model(sim)
@@ -125,24 +133,130 @@ check_collinearity(total.shannon.canopy)
 
 car::Anova(total.shannon.canopy)
 
+summary(total.shannon.canopy)
+summary(total.shannon)
+
+
 shannon.totCan.emm <- emmeans(total.shannon.canopy, ~ canopy)
 
+#### 3.1.1.2 plotted estimates ----
+
+# canopy - shannon data
+ggsave("total-shannon-canopy.png",
+       ggplot(data = shannon, 
+              aes(canopy, TOTAL))+
+         geom_jitter() +
+         geom_smooth() + 
+         geom_boxplot(aes(retention*100, TOTAL, group = treatment),
+                      alpha = 0.92),   
+       device = "png",
+       "./figures")
+
+ggsave("total-richness-canopy.png",
+       ggplot(data = richness, 
+              aes(canopy, TOTAL))+
+         geom_jitter() +
+         geom_smooth() + 
+         geom_boxplot(aes(retention*100, TOTAL, group = treatment),
+                      alpha = 0.92),   
+       device = "png",
+       "./figures")
+
+ggsave("tree-richness-canopy.png",
+       ggplot(data = richness, 
+              aes(canopy, TREE))+
+         geom_jitter() +
+         geom_smooth() + 
+         geom_boxplot(aes(retention*100, TREE, group = treatment),
+                      alpha = 0.92),   
+       device = "png",
+       "./figures")
+
+ggsave("bryoid-richness-canopy.png",
+       ggplot(data = richness, 
+              aes(canopy, BRYOID))+
+         geom_jitter() +
+         geom_smooth() + 
+         geom_boxplot(aes(retention*100, BRYOID, group = treatment),
+                      alpha = 0.92),   
+       device = "png",
+       "./figures")
+
+# canopy
 plot_model(total.shannon.canopy,
            show.values = TRUE, value.offset = .3) +
   labs(title = "All-species Shannon (H) Index",
        y = "Estimate")
 
+# by treatment
+plot_model(total.shannon,
+           show.values = TRUE, value.offset = .3) +
+  labs(title = "All-species Shannon (H) Index",
+       y = "Estimate")
+
+#### 3.1.1.3 summary for TOTAL----
+
+#' For total, it appears that canopy has a tiny negative effect, where when split
+#' by treatment we notice that the estimates are larger and either side of clearcut.
+#' More value in splitting by traetment.
+
+### 3.1.2 TREE ----
+
+#### 3.1.2.1 data and model ----
+
+tree.shannon.twee
+
+tree.shannon.canopy <- glmmTMB(TREE ~ scale(AHM) * canopy + preTREE + meas_seq + (1|location/replicate), 
+                             data = shannon,
+                             family = tweedie(link = "log"),
+                             ziformula = ~ 1,
+                             na.action = "na.fail")
+
+#### 3.1.2.2 comparison ----
+
+sim.treat <- simulateResiduals(tree.shannon.twee)
+sim.canopy <- simulateResiduals(tree.shannon.canopy)
+
+plot(sim.treat)
+plot(sim.canopy)
+
+check_model(sim.treat)
+check_model(sim.canopy) # better on zeros
+
+summary(tree.shannon.canopy)
+
+#### 3.1.2.3 plotting it out ----
+
+ggsave("tree-canopy.png",
+       ggplot(data = shannon, 
+       aes(canopy, TREE))+
+  geom_smooth() +
+  geom_boxplot(aes(retention*100, TREE, group = treatment),
+               alpha = 0.9)+
+  geom_point(),
+  device = "png",
+  "./figures")
+
+# canopy
+plot_model(tree.shannon.canopy,
+           show.values = TRUE, value.offset = .3) +
+  labs(title = "TREE CANOPY Shannon (H) Index",
+       y = "Estimate")
+
+# by treatment
+plot_model(tree.shannon.twee,
+           show.values = TRUE, value.offset = .3) +
+  labs(title = "TREE Shannon (H) Index",
+       y = "Estimate")
+
+#### 3.1.2.4 summary for TREE ----
+#' The zero values are essentially a dogged issue for this data. I don't think
+#' it matters here;the big spread of data maybe means canopy is a little better.
+#' However the canopy estimate is insignificant where the treatments demonstrate 
+#' lower diversity.
 
 
-### Tree by canopy ----
-
-ggplot(data = shannon, 
-       aes(canopy, TOTAL))+
-  geom_jitter() +
-  geom_boxplot(aes(retention*100, TOTAL, group = treatment))+
-  geom_smooth() 
-
-### Bryoid by canopy -----
+### 3.1.3 BRYOID -----
 
 ggplot(data = shannon, 
        aes(canopy, BRYOID))+
