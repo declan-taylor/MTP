@@ -117,9 +117,11 @@ plot_means <- function(model, fig_letter = NULL){
 
 ## 2.2 model estimates plot  ----------
 
-plot_estimates <- function(model, exponentiate){
+plot_estimates <- function(model){
   
-  xint <- if (exponentiate) 1 else 0
+  expon <- family(model)$link != "identity"
+  
+  xint <- if (expon) 1 else 0
   
   vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", 
                           deparse(substitute(model))
@@ -129,7 +131,7 @@ plot_estimates <- function(model, exponentiate){
   
   tidy_mod <- tidy(model, effects = "fixed",
                    conf.int = TRUE, 
-                   exponentiate = exponentiate) |>
+                   exponentiate = expon) |>
     filter(term != "(Intercept)") |>
     mutate(model = paste(vegGroup),
            sig = case_when(
@@ -167,7 +169,8 @@ plot_estimates <- function(model, exponentiate){
       panel.border = element_blank(),
       legend.position = "none"
     ) +
-    labs(x = "β coefficient", y = "Model Term")
+    labs(y = "Model Term") +
+    (if (expon) labs(x = "Incident Response Ratio") else labs(x = "β coefficient"))
 }
 
 ## 2.3 vegGroup model plot  ------------

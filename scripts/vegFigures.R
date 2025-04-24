@@ -27,7 +27,8 @@ richness_time_plot <-
            position = "stack")+
   #width = 0.7) + 
   scale_fill_manual(values = c("#7A6F55", "#2E7D32", "#A5D6A7", "#D4A373")) +
-  scale_x_discrete(labels = c('pre-harvest','1 yr post','3 yr post')) +
+  scale_x_discrete(labels = c('pre-harvest','1 yr post','3 yr post'),
+                   guide = guide_axis(angle = 30)) +
   labs(x = "Retention treatment",
        y = "Species richness",
        fill = "Vegetation group") +
@@ -49,7 +50,8 @@ percent_cover_time <-
            position = "stack")+
   #width = 0.7) + 
   scale_fill_manual(values = c("#7A6F55", "#2E7D32", "#A5D6A7", "#D4A373")) +
-  scale_x_discrete(labels = c('pre-harvest','1 yr post','3 yr post')) +
+  scale_x_discrete(labels = c('pre-harvest','1 yr post','3 yr post'),
+                   guide = guide_axis(angle = 30)) +
   labs(x = "Retention treatment",
        y = "Percent cover",
        fill = "Vegetation group") +

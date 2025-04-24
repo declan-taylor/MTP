@@ -147,6 +147,8 @@ ggsave("total-shannon-canopy.png",
               aes(canopy, TOTAL))+
          geom_jitter() +
          geom_smooth() + 
+         labs(x = "Total shannon",
+              y = "Percent cover above 8m") +
          geom_boxplot(aes(retention*100, TOTAL, group = treatment),
                       alpha = 0.92),   
        device = "png",
@@ -157,8 +159,11 @@ ggsave("total-richness-canopy.png",
               aes(canopy, TOTAL))+
          geom_jitter() +
          geom_smooth() + 
+         labs(x = "Total shannon",
+              y = "Percent cover above 8m") +
          geom_boxplot(aes(retention*100, TOTAL, group = treatment),
-                      alpha = 0.92),   
+                      alpha = 0.92) +
+         theme_bw(),   
        device = "png",
        "./figures")
 
