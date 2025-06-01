@@ -1,3 +1,5 @@
+*Things to add into the veg report in the fall!!!*
+
 To examine how the component vegetation groupings drive plot wide diversity and richness responses, we constructed a sixth model using all responses calculated per subset, and the vegetation group included as an additional predictor variable (Harrell, 2015).
 
 - I have not added the sixth model that has veg group as a predictor variable. 
@@ -15,3 +17,11 @@ And then we could continue into the introduction: "Douglas-fir (*Pseudotsuga men
 
 # Methods
 To examine how the component vegetation groupings drive plot wide diversity and richness responses, we constructed a sixth model using all responses calculated per subset, and the vegetation group included as an additional predictor variable (Harrell, 2015).
+
+
+
+
+# WORD DOC CONVERSION
+      `P-value` < 0.001 ~ if_else(is_html, "p&lt;0.001", "$p<0.001$"),
+
+The above line tells it to write "$p<0.001$" if not rendering HTML. Lets see if the dollar signs are actually knit into the word document.

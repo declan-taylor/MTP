@@ -8,6 +8,8 @@ output:
     toc_float: true
     toc_depth: 2
     number_sections: true
+bibliography: MTP_Bib.bib
+csl: .pandoc/apa.csl
 status: Ongoing
 task type: Writing
 deadline: 2024-04-18
@@ -27,50 +29,82 @@ source(here("scripts/vegData.R"))
 
 # Introduction
 
-This progress report lays out the three year post-harvest vegetation data from all nine of the Mother Tree Project's core sites. I have formatted it to serve as an initial scaffold and helpful resource in writing a paper once I return to working on this in the fall.
+This progress report lays out the three year post-harvest vegetation data from all nine of the Mother Tree Project's core sites.
+I have formatted it to serve as an initial scaffold and helpful resource in writing a paper once I return to working on this in the fall.
 
-The introduction and discussion sections are repositories for ideas of how I might like to talk about things but, at this stage, have not been researched. Without the carbon data analysed, it is also still impossible to know what story we may tell. I am hoping that reviewing this report might allow you to correct the direction if I have headed off course anywhere, and allow us to discuss what is working and what is not in the figures and tables, and set next steps for the vegetation data. Citations are being managed in Zotero, my reference management software, and handled in this document as pandoc citekeys. Since this is not a final copy, I am going to preserve the them for future editing. You will see inline references as square bracketed cite keys for now.
+The introduction and discussion sections are repositories for ideas of how I might like to talk about things but, at this stage, have not been researched.
+Without the carbon data analysed, it is also still impossible to know what story we may tell.
+I am hoping that reviewing this report might allow you to correct the direction if I have headed off course anywhere, and allow us to discuss what is working and what is not in the figures and tables, and set next steps for the vegetation data.
+Citations are being managed in Zotero, my reference management software, and handled in this document as pandoc citekeys.
+Since this is not a final copy, I am going to preserve the them for future editing.
+You will see inline references as square bracketed cite keys for now.
 
-Journal choice will also significantly affect the introduction: we may fit this into an international journal by connecting this to temperate forests generally, and their global role in carbon storage. If we go for something closer to home, it might make sense to discuss the forests and silvicultural practices in a BC focused context.
+Journal choice will also significantly affect the introduction: we may fit this into an international journal by connecting this to temperate forests generally, and their global role in carbon storage.
+If we go for something closer to home, it might make sense to discuss the forests and silvicultural practices in a BC focused context.
 
-Something I would like to fit into this paper's introduction is a sentence that recognizes our study forests' value in a whole bunch of ways, citing scholars across disciplines (Forestry, biology, Indigenous studies, food security, ecosystem services, and so on), roughly: 
+Something I would like to fit into this paper's introduction is a sentence that recognizes our study forests' value in a whole bunch of ways, citing scholars across disciplines (Forestry, biology, Indigenous studies, food security, ecosystem services, and so on), roughly:
 
-> Forests are enormous sinks of carbon, and sources of filtered groundwater, food, habitat, fuel, knowledge, oxygen, and wood. 
+> Forests are enormous sinks of carbon, and sources of filtered groundwater, food, habitat, fuel, knowledge, oxygen, and wood.
 
 ## Hypotheses
 
-We haven't formally agreed on what our hypotheses are yet. The four from the previous paper are:
-1. Total ecosystem and aboveground C stocks will be reduced by harvesting proportional with harvesting intensity. 
-2. Total C losses from harvesting will decline with increasing climate aridity, but losses will be proportional to pre-treatment C stocks regardless of climatic region.
-3. C stocks of the forest floor but not the mineral soil will decline with harvesting intensity, and losses will occur regardless of climatic region. 
-4. Diversity and richness of understory plants and bryoids will decline with harvesting intensity.
+We haven't formally agreed on what our hypotheses are yet.
+The four from the previous paper are: 1.
+Total ecosystem and aboveground C stocks will be reduced by harvesting proportional with harvesting intensity.
+2.
+Total C losses from harvesting will decline with increasing climate aridity, but losses will be proportional to pre-treatment C stocks regardless of climatic region.
+3.
+C stocks of the forest floor but not the mineral soil will decline with harvesting intensity, and losses will occur regardless of climatic region.
+4.
+Diversity and richness of understory plants and bryoids will decline with harvesting intensity.
 
 Some questions that guided this vegetation analysis:
 
-1. Will diversity and richness of understory plants and bryoids will decline with harvesting intensity?
-2. Will diversity and richness of understory plants will increase with successional time, and will it increase more at different retention levels?
-3. How will tree diversity and richness change between post-harvest measurements?
-4. Will the diversity and richness of understory plants decline more at arid sites than at mesic ones?
+1.  Will diversity and richness of understory plants and bryoids will decline with harvesting intensity?
+2.  Will diversity and richness of understory plants will increase with successional time, and will it increase more at different retention levels?
+3.  How will tree diversity and richness change between post-harvest measurements?
+4.  Will the diversity and richness of understory plants decline more at arid sites than at mesic ones?
 
 # Statistical Methods
 
-This report investigates the biodiversity and richness responses of Douglas-fir-dominated forests to harvest intensity and climatic aridity. Harvest intensity was measured both as retention (clearcut, seed tree, small patch retention, high retention, and control (full retention)) and crown canopy closure above 8m. Aridity is the 1981-2010 average annual heat moisture index (AHM) for each location [@wangLocallyDownscaledSpatially2016]. 
+This report investigates the biodiversity and richness responses of Douglas-fir-dominated forests to harvest intensity and climatic aridity.
+Harvest intensity was measured both as retention (clearcut, seed tree, small patch retention, high retention, and control (full) retention), and crown canopy closure above 8m.
+Aridity is the 1981-2010 average annual heat moisture index (AHM) for each location [@wangLocallyDownscaledSpatially2016].
 
 $$AHM = \frac{(mean\ annual\ temperature + 10)}{(mean\ annual\ precipitation / 1000)}$$
 
-Vegetation responses to logging and aridity were captured in species richness and the Shannon-Weiner diversity index (H). Richness is the total number of unique species occurring in a plot, and H measures biodiversity using $p_i$, the relative abundance of each species, thus taking into account evenness in the vegetation community.
+Vegetation responses to logging and aridity were captured in species richness and the Shannon-Weiner diversity index (H).
+Richness is the total number of unique species occurring in a plot, and H measures biodiversity using $p_i$, the relative abundance of each species, thus considering evenness in the vegetation community.
 
 $$𝐻=−∑𝑝_i * ln(𝑝_𝑖)$$
 
-We investigated richness and H responses using generalized linear mixed-effects models (GLMMs). We built one set of GLMMs for richness and one for Shannon diversity. Each set contains a model for the plot-wide (total) measurement, and four subset models for each of the major vegetation groups (trees, shrubs, herbs, and bryoids). Diversity and richness were calculated separately for each of these five groupings. We included aridity and harvesting intensity as interacting fixed effects, and the pre-harvest reference levels and a factor representing the repeated successional measure (1 or 3 years after harvest) as stand alone fixed effects. Location and replication were added as nested random effects.
+We investigated richness and H responses using generalized linear mixed-effects models (GLMMs).
+We built one set of GLMMs for richness and one for Shannon diversity.
+Each set contains a model for the plot-wide (total) measurement, and four subset models for each of the major vegetation groups (trees, shrubs, herbs, and bryoids).
+Diversity and richness were calculated separately for each of these five groupings.
+We included aridity and harvesting intensity as interacting fixed effects, and the pre-harvest reference levels and a factor representing the repeated successional measure (1 or 3 years after harvest) as standalone fixed effects.
+Location and replication were added as nested random effects.
 
-We conducted this analysis in R version 4.4.2 [@rcoreteamLanguageEnvironmentStatistical2024] and considered results significant at P \< 0.05. Models were built using the `glmmTMB` package to facilitate the use of the advanced distribution families and zero inflation factors demanded by our data [@brooksGlmmTMBBalancesSpeed2017a]. Estimation was done using Laplace approximation and fit by maximum likelihood (ML). Diagnostics from `DHARMa` and `performance` packages were used to validate models and fit was estimated by Aikake Information Criterion (AICc) and marginal R\^2 values following [@nakagawaGeneralSimpleMethod2013].
+We conducted this analysis in R version 4.4.2 [@rcoreteamLanguageEnvironmentStatistical2024] and considered results significant at P \< 0.05.
+Models were built using the `glmmTMB` package to facilitate the use of the advanced distribution families and zero inflation factors demanded by our data [@brooksGlmmTMBBalancesSpeed2017a].
+Estimation was done using Laplace approximation and fit by maximum likelihood (ML).
+Diagnostics from `DHARMa` and `performance` packages were used to validate models and fit was estimated by Aikake Information Criterion (AICc) and marginal R\^2 values following [@nakagawaGeneralSimpleMethod2013].
 
-GLMMs themselves are uncontroversial, however in using them to analyzing these data, we necessarily touch on controversial statistical issues such as the validity of stepwise regression [@burnhamFormalInferenceMore2002; @whittinghamWhyWeStill2006; @silkPerilsPitfallsMixedeffects2020], model averaging [@cadeModelAveragingMuddled2015; @harrisonBriefIntroductionMixed2018], and data driven model selection such as dredging, overfitting, and p-hacking. In building my models, I followed a pragmatic information criterion model selection workflow that respects the *a priori* knowledge and hypotheses that informed the initial model design. From the global model defined above, I used `MuMIn::dredge` to assess nested candidate models [@bartonMuMInMultimodelInference2024]. Following [@barrRandomEffectsStructure2013; @bolkerGeneralizedLinearMixed2009], model reduction was done only when likelihood ratio tests and information criteria indicated that removing an interaction term and/or predictor variable improved the model fit, and the variable was not required by the experimental design. To this end, aridity and retention were never considered for removal.
+GLMMs themselves are uncontroversial, however in using them to analyzing these data, we necessarily touch on controversial statistical issues such as the validity of stepwise regression [@burnhamFormalInferenceMore2002; @whittinghamWhyWeStill2006; @silkPerilsPitfallsMixedeffects2020], model averaging [@cadeModelAveragingMuddled2015; @harrisonBriefIntroductionMixed2018], and data driven model selection such as dredging, overfitting, and p-hacking.
+In building my models, I followed a pragmatic information criterion model selection workflow that respects the *a priori* knowledge and hypotheses that informed the initial model design.
+From the global model defined above, I used `MuMIn::dredge` to assess nested candidate models [@bartonMuMInMultimodelInference2024].
+Following [@barrRandomEffectsStructure2013; @bolkerGeneralizedLinearMixed2009], model reduction was done only when likelihood ratio tests and information criteria indicated that removing an interaction term and/or predictor variable improved the model fit, and the variable was not required by the experimental design.
+To this end, aridity and retention were never considered for removal.
 
-I refit the final models with restricted ML estimation and tested model significance using likelihood ratio tests. Candidate predictor variables were not required to be significant to be retained. Significance of fixed effects was examined using a type II Wald χ2 test. Table \@ref(tab:model-summary-table) displays final models, error distributions and link functions, and retained predictors and their significance.
+I refit the final models with restricted ML estimation and tested model significance using likelihood ratio tests.
+Candidate predictor variables were not required to be significant to be retained.
+Significance of fixed effects was examined using a type II Wald χ2 test.
+Table \@ref(tab:model-summary-table) displays final models, error distributions and link functions, and retained predictors and their significance.
 
-Standardized beta coefficients, model means, interaction slopes, associated confidence intervals and thresholds were obtained with the `broom.mixed` and `emmeans` packages  [@bolkerBroommixedTidyingMethods2024; @lenthEmmeansEstimatedMarginal2025]. Graphics were produced in `dotwhisker` and `ggplot2` [@soltDotwhiskerDotandwhiskerPlots2024; @wickhamGgplot2ElegantGraphics2016]. The `tidyverse` suite of packages was essential at every stage of this project, and this report was produced with `bookdown` [@xieBookdownAuthoringBooks2016]. All code and data used in the making of this report can be found on [GitHub](https://github.com/declan-taylor/MTP).
+Standardized beta coefficients, model means, interaction slopes, associated confidence intervals and thresholds were obtained with the `broom.mixed` and `emmeans` packages [@bolkerBroommixedTidyingMethods2024; @lenthEmmeansEstimatedMarginal2025].
+Graphics were produced in `dotwhisker` and `ggplot2` [@soltDotwhiskerDotandwhiskerPlots2024; @wickhamGgplot2ElegantGraphics2016].
+The `tidyverse` suite of packages was essential at every stage of this project, and this report was produced with `bookdown` [@xieBookdownAuthoringBooks2016].
+All code and data used in the making of this report can be found on [GitHub](https://github.com/declan-taylor/MTP).
 
 ```{r model-summary-table, echo=FALSE, message=FALSE, warning=FALSE}
 
@@ -133,11 +167,23 @@ df %>%
 
 # Results
 
-We modelled the effects of aridity (scaled AHM), five levels of retention (control, 60%, 30%, and seed tree retention, all versus clearcut plots), pre-harvest traits, and successional time on Shannon diversity (H; Table \@ref(tab:shannon-table)) and species richness (Table \@ref(tab:richness-table)). Parallel model sets were constructed for the two response variables, each containing one model for the total vegetation community and four for tree, shrub, herb, and bryoid subsets. All coefficients (β) are on the response scale; the exponentiation of coefficients from log-linked models give incidence rate ratios ($IRR = exp(β)$), which can be interpreted as the multiplicative change in diversity per unit change in the predictor.
+We modelled the effects of aridity (scaled AHM), five levels of retention (control, 60%, 30%, and seed tree retention, all versus clearcut plots), pre-harvest traits, and successional time on Shannon diversity (H; Table \@ref(tab:shannon-table)) and species richness (Table \@ref(tab:richness-table)).
+Parallel model sets were constructed for the two response variables, each containing one model for the total vegetation community and four for tree, shrub, herb, and bryoid subsets.
+All coefficients (β) are on the response scale; the exponentiation of coefficients from log-linked models give incidence rate ratios ($IRR = exp(β)$), which can be interpreted as the multiplicative change in diversity per unit change in the predictor.
 
-We assessed plots prior to harvest, one, and three years after logging. These results report all data. Pre-harvest metrics and successional time strongly drive all groups toward higher post‐harvest diversity. The latter repeated measure (meas_seq) proved the most consistent predictor across all models in both sets. The second measurement saw significant richness and diversity gains (p < 0.001) everywhere except tree Shannon diversity, where it was not retained as a predictor due to lack of IC support. Similarly, sites with higher pre-harvest diversity retained that advantage in almost all models, significant in the total Shannon (β = 0.43, p \< 0.001), tree (β = 0.61, p = 0.015), shrub (β = 0.31, p \< 0.001) and herb diversity models (β = 0.50, p \< 0.001), but non‐significant for bryoid diversity. Pre-harvest richness was a significant positive predictor across all vegetation groups.
+We assessed plots prior to harvest, one, and three years after logging.
+These results report all data.
+Pre-harvest metrics and successional time strongly drive all groups toward higher post‐harvest diversity.
+The latter repeated measure (meas_seq) proved the most consistent predictor across all models in both sets.
+The second measurement saw significant richness and diversity gains (p \< 0.001) everywhere except tree Shannon diversity, where it was not retained as a predictor due to lack of IC support.
+Similarly, sites with higher pre-harvest diversity retained that advantage in almost all models, significant in the total Shannon (β = 0.43, p \< 0.001), tree (β = 0.61, p = 0.015), shrub (β = 0.31, p \< 0.001) and herb diversity models (β = 0.50, p \< 0.001), but non‐significant for bryoid diversity.
+Pre-harvest richness was a significant positive predictor across all vegetation groups.
 
-Of the two hypothesis-testing predictors, the retention treatments exert the strongest positive control on the diversity and richness of bryoids. Shrub and overall community responses tend to peak at moderate retention levels, and tree responses had the highest model means and coefficients in low retention treatments. Herbs were the least effected. Aridity alone does not alter H or richness appreciably, with the only significant effects occurring on shrub communities. Some AHM-treatment interactions were significant, with retention mitigating the negative AHM effects in the total model and the shrub subset.
+Of the two hypothesis-testing predictors, the retention treatments exert the strongest positive control on the diversity and richness of bryoids.
+Shrub and overall community responses tend to peak at moderate retention levels, and tree responses had the highest model means and coefficients in low retention treatments.
+Herbs were the least effected.
+Aridity alone does not alter H or richness appreciably, with the only significant effects occurring on shrub communities.
+Some AHM-treatment interactions were significant, with retention mitigating the negative AHM effects in the total model and the shrub subset.
 
 ```{r shannon-table, results='asis', echo=FALSE, message=FALSE, warning=FALSE}
 
@@ -166,10 +212,10 @@ html_table <- tbl_merge(
   tbls = tbl_shannon,
   tab_spanner = c("TOTAL", "TREE", "SHRUB", "HERB", "BRYOID")
 ) %>% as_gt() %>% # avoid double caption
-  gt::tab_caption("Model outputs from the full set of Shannon-Weiner diversity models. Generalized linear mixed effect models were built from a standard set of predictor variables using families and link functions appropriate to the response distribution of the particular vegetation group.") %>%
+  gt::tab_caption("Model outputs from the full set of Shannon-Weiner diversity models. Generalized linear mixed effect models were built from a standard set of predictor variables using families appropriate to the response distribution of the vegetation group.") %>%
   gt::as_raw_html()
 
-cat(paste0("<div id='tab:richness-table'>", html_table, "</div>"))
+cat(paste0("<div id='tab:shannon-table'>", html_table, "</div>"))
 ```
 
 ```{r richness-table, results='asis', echo=FALSE, message=FALSE, warning=FALSE}
@@ -205,7 +251,7 @@ html_table <- tbl_merge(
   tab_spanner = c("TOTAL", "TREE", "SHRUB", "HERB", "BRYOID")
 )%>%
   as_gt() %>%
-  gt::tab_caption("Model outputs from the full set of species richness models. Generalized linear mixed effect models were built from a standard set of predictor variables using families and link functions appropriate to the response distribution of the particular vegetation group.") %>%
+  gt::tab_caption("Model outputs from the full set of species richness models. Generalized linear mixed effect models were built from a standard set of predictor variables using families appropriate to the response distribution of the vegetation group.") %>%
   gt::as_raw_html()
 
 # Forcing bookdown to read HTML so that the caption and numbering works properly.
@@ -214,48 +260,72 @@ cat(paste0("<div id='tab:richness-table'>", html_table, "</div>"))
 
 ## Responses along retention and aridity gradients
 
-In the community wide (total) analysis, partial retention treatments had the largest positive effects on species richness and diversity (Figure \@ref(fig:total-models)). 60% (β = 3.81, p = 0.008), 30% (β = 4.93, p = < 0.001), and seed tree retention (β = 3.56, p = 0.013) treatments also had significant positive effects (Table \@ref(tab:richness-table)). The highest richness was modelled to be at 30% retention (29.8 ± 1.20 species), significantly richer than the clearcut mean (p =0.0064; Figure \@ref(fig:pwpp-plot)). Retention had a negative overall effect on Shannon diversity, with coefficients getting more negative at each treatment level, and unlogged control plots having significantly lower H (β = -0.28, p = 0.010, Table \@ref(tab:shannon-table)). Shannon diversity was modelled to be highest in the seed tree (H = 1.98 ± 0.137, p = 0.0024) and 30% retention (H = 1.95 ± 0.137, p < 0.0055) treatments, significantly greater than the 1.57 ± 0.150 control plots. Effects were insignificant and negligibly positive for the seed tree and 30% retention treatments, slightly negative for the 60% treatment.
+In the community wide (total) analysis, partial retention treatments had the largest positive effects on species richness and diversity (Figure \@ref(fig:total-models)).
+60% (β = 3.81, p = 0.008), 30% (β = 4.93, p = \< 0.001), and seed tree retention (β = 3.56, p = 0.013) treatments also had significant positive effects (Table \@ref(tab:richness-table)).
+The highest richness was modelled to be at 30% retention (29.8 ± 1.20 species), significantly richer than the clearcut mean (p =0.0064; Figure \@ref(fig:pwpp-plot)).
+Retention had a negative overall effect on Shannon diversity, with coefficients getting more negative at each treatment level, and unlogged control plots having significantly lower H (β = -0.28, p = 0.010, Table \@ref(tab:shannon-table)).
+Shannon diversity was modelled to be highest in the seed tree (H = 1.98 ± 0.137, p = 0.0024) and 30% retention (H = 1.95 ± 0.137, p \< 0.0055) treatments, significantly greater than the 1.57 ± 0.150 control plots.
+Effects were insignificant and negligibly positive for the seed tree and 30% retention treatments, slightly negative for the 60% treatment.
 
-```{r total-models, fig.cap="Model means and estimates for community wide vegetation responses. **A.** Shannon-weiner diversity index calculated across all vegetation species. **B.** Vegetation species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right pannels are beta coefficients for each Gaussian mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r total-models, fig.cap="Model means and estimates for community wide vegetation responses. **A.** Shannon-Weiner diversity index calculated across all vegetation species. **B.** Vegetation species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right panels are beta coefficients for each Gaussian mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 
 source(here("scripts/vegModelPlots.R"))
 
 plot_means(total.shannon, "A") + theme(axis.title.x = element_blank()) + plot_estimates(total.shannon) + theme(axis.title.x = element_blank()) + plot_means(total.richness, "B") + plot_estimates(total.richness) + plot_layout(ncol = 2)
 ```
 
-```{r pwpp-plot, fig.cap="Pairwise comparison between treatment model means in each model. Model means of the indicated response variable are in coloured boxes along the y axis; vertical bars indicate the two treatments being compared and the bar is positioned along the x axis by it's p-value. Means were computed without regard for occasionally significant interactions between treatment and aridity.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r pwpp-plot, fig.cap="Pairwise comparison between treatment model means in each model. Model means of the indicated response variable are in coloured boxes along the y axis; vertical bars indicate the two treatments being compared and the bar is positioned along the x axis by its p-value. Means were computed without regard for occasionally significant interactions between treatment and aridity.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 plot_pwpp(total.shannon) + plot_pwpp(total.richness)+ plot_pwpp(tree.shannon)  + plot_pwpp(tree.richness)+ plot_pwpp(shrub.shannon) + plot_pwpp(shrub.richness) +plot_pwpp(herb.shannon) + plot_pwpp(herb.richness) + plot_pwpp(bryoid.shannon, "x_lab") + plot_pwpp(bryoid.richness, "x_lab") + plot_layout(ncol = 2)
 ```
 
-The scaled annual heat–moisture index (AHM) itself had a small and insignificant effect on both total Shannon diversity and species richness, a modest negative effect on shrub richness (IRR = 0.77, p = 0.008), and a nonsignificant negative effect on shrub diversity. It did not significantly influence tree, herb, or bryoid richness or Shannon diversity. AHM interactions with retention further reduced tree‐layer diversity under 30% (IRR = 0.49, p = 0.003) and 60% retention (IRR = 0.59, p = 0.019), while its interaction with the control marginally enhanced shrub diversity (IRR = 1.23, p = 0.050). The AHM x control interaction also enhanced tree (IRR = 1.42, p = 0.005) and herb (IRR = 1.27, p = 0.011) richness. 
+The scaled annual heat–moisture index (AHM) itself had a small and insignificant effect on both total Shannon diversity and species richness, a modest negative effect on shrub richness (IRR = 0.77, p = 0.008), and a nonsignificant negative effect on shrub diversity.
+It did not significantly influence tree, herb, or bryoid richness or Shannon diversity.
+AHM interactions with retention further reduced tree‐layer diversity under 30% (IRR = 0.49, p = 0.003) and 60% retention (IRR = 0.59, p = 0.019), while its interaction with the control marginally enhanced shrub diversity (IRR = 1.23, p = 0.050).
+The AHM x control interaction also enhanced tree (IRR = 1.42, p = 0.005) and herb (IRR = 1.27, p = 0.011) richness.
 
-Markedly different harvest response patterns emerged amongst the vegetation subgroups. The tree layer of the vegetation community is heavily dominated by *P. menziesii*, and of the vegetation groups, trees had the lowest shannon (0.261 ± 0.102 at 30% retention to 0.388 ± 0.150 in clearcuts) and richness (1.70 ± 0.205 in clearcuts to 2.56 ± 0.283 at 60% retention). Tree model outputs are visualized in Figure \@ref(fig:TREE). Tree‐layer Shannon diversity declined under most retention treatments relative to clearcut: seed‐tree retention induced a weak, non‐significant loss (IRR = 0.89, p = 0.50); 30% retention produced a significant reduction (IRR = 0.67, p = 0.047); 60% retention yielded a marginal decline (IRR = 0.70, p = 0.060); and the unharvested control also trended lower but non‐significantly (IRR = 0.76, p = 0.20). AHM and its interactions with retention further reduced tree‐layer diversity under 30% (IRR = 0.49, p = 0.003) and 60% retention (IRR = 0.59, p = 0.019). In tree species richness, none of the retention treatments differed significantly from the clearcut, whereas the unharvested control significantly reduced richness (IRR = 0.79, p = 0.023).
+Markedly different harvest response patterns emerged amongst the vegetation subgroups.
+The tree layer of the vegetation community is heavily dominated by *P. menziesii*, and of the vegetation groups, trees had the lowest shannon (0.261 ± 0.102 at 30% retention to 0.388 ± 0.150 in clearcuts) and richness (1.70 ± 0.205 in clearcuts to 2.56 ± 0.283 at 60% retention).
+Tree model outputs are visualized in Figure \@ref(fig:tree-models).
+Tree‐layer Shannon diversity declined under most retention treatments relative to clearcut: seed‐tree retention induced a weak, non‐significant loss (IRR = 0.89, p = 0.50); 30% retention produced a significant reduction (IRR = 0.67, p = 0.047); 60% retention yielded a marginal decline (IRR = 0.70, p = 0.060); and the unharvested control also trended lower but non‐significantly (IRR = 0.76, p = 0.20).
+AHM and its interactions with retention further reduced tree‐layer diversity under 30% (IRR = 0.49, p = 0.003) and 60% retention (IRR = 0.59, p = 0.019).
+In tree species richness, none of the retention treatments differed significantly from the clearcut, whereas the unharvested control significantly reduced richness (IRR = 0.79, p = 0.023).
 
-```{r tree-models, fig.cap="Model means and estimates for tree layer vegetation responses. **A.** Shannon-weiner diversity index calculated across all tree species. **B.** Tree species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right pannels show incident response rate estimates for each generalized mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r tree-models, fig.cap="Model means and estimates for tree layer vegetation responses. **A.** Shannon-Weiner diversity index calculated across all tree species. **B.** Tree species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right panels show incident response rate estimates for each generalized mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 
 plot_means(tree.shannon, "A") + theme(axis.title.x = element_blank()) + plot_estimates(tree.shannon) + theme(axis.title.x = element_blank()) + plot_means(tree.richness, "B") + plot_estimates(tree.richness) + plot_layout(ncol = 2)
 ```
 
-Conversely, all harvest treatments had a positive effect on Shannon diversity and species richness in the bryoid community (Figure \@ref(fig:bryoid-models)). There were moderate gains in H under seed‐tree retention (β = 0.39, p = 0.004), and stronger effects at 30% (β = 0.48, p < 0.001) and 60% retention levels (β = 0.65, p < 0.001), with the largest positive effect in the control (β = 0.99, p < 0.001).  Bryoid richness also increased progressively with retention; from the seed‐tree treatment (IRR = 1.93, p < 0.001), 30% (IRR = 2.70, p < 0.001), 60% (IRR = 2.82, p < 0.001), to the unlogged controls (IRR = 4.41, p < 0.001). Like the coefficients, model means also grew sequentially with increasing retention. Model averaged richness ranged from an average 1.65 ± 0.469 species per plot in clearcuts to 7.26 ± 1.860 in unlogged stands; the Shannon index ranged from 0.486 ± 0.167 to 1.474 ± 0.190. Means in all treatments with non-zero retention (seed tree or greater) are significantly richer or more diverse than clear cuts. Full-retention plots are also significantly richer than treatments where any logging was done, and significantly more diverse than the clearcut, seed tree, and 30% retention plots (Figure \@ref(fig:pwpp-plot)).
+Conversely, all harvest treatments had a positive effect on Shannon diversity and species richness in the bryoid community (Figure \@ref(fig:bryoid-models)).
+There were moderate gains in H under seed‐tree retention (β = 0.39, p = 0.004), and stronger effects at 30% (β = 0.48, p \< 0.001) and 60% retention levels (β = 0.65, p \< 0.001), with the largest positive effect in the control (β = 0.99, p \< 0.001).
+Bryoid richness also increased progressively with retention; from the seed‐tree treatment (IRR = 1.93, p \< 0.001), 30% (IRR = 2.70, p \< 0.001), 60% (IRR = 2.82, p \< 0.001), to the unlogged controls (IRR = 4.41, p \< 0.001).
+Like the coefficients, model means also grew sequentially with increasing retention.
+Model averaged richness ranged from an average 1.65 ± 0.469 species per plot in clearcuts to 7.26 ± 1.860 in unlogged stands; the Shannon index ranged from 0.486 ± 0.167 to 1.474 ± 0.190.
+Means in all treatments with non-zero retention (seed tree or greater) are significantly richer or more diverse than clear cuts.
+Full-retention plots are also significantly richer than treatments where any logging was done, and significantly more diverse than the clearcut, seed tree, and 30% retention plots (Figure \@ref(fig:pwpp-plot)).
 
-```{r bryoid-models, fig.cap="Model means and estimates for bryoid vegetation responses. **A.** Shannon-weiner diversity index calculated across all bryoid species. **B.** Bryoid species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right pannels show beta coefficients for the Shannon diversity model and exponentiated incident response rate estimates for the richness GLMM.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r bryoid-models, fig.cap="Model means and estimates for bryoid vegetation responses. **A.** Shannon-Weiner diversity index calculated across all bryoid species. **B.** Bryoid species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right panels show beta coefficients for the Shannon diversity model and exponentiated incident response rate estimates for the richness GLMM.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 
 plot_means(bryoid.shannon, "A") + plot_estimates(bryoid.shannon) + plot_means(bryoid.richness, "B") + plot_estimates(bryoid.richness) + plot_layout(ncol = 2)
 ```
 
-Herbs and shrubs responded similarly, with intermediate retention levels having the largest positive effects on H and richness. In the shrub community, the 30% retention treatment had a significant positive effect on shannon diversity (IRR = 1.21, p = 0.007), while the effect of seed‐tree (IRR = 1.06, p = 0.40), 60% retention (IRR = 1.06, p = 0.50), and control treatments (IRR = 1.09, p = 0.30) were weak and nonsignificant. Shrub richness, by contrast, was significantly higher than clearcut at seed‐tree (IRR = 1.28, p = 0.013), 30% (IRR = 1.25, p = 0.027) and 60% retention levels (IRR = 1.51, p < 0.001), but not in the unlogged control (IRR = 1.05, p = 0.70; Figure \@ref(fig:shrub-models)). Herb diversity remained largely unchanged by any treatment, and richness showed no clear change with seed‐tree (IRR = 1.01, p > 0.9), 30% (IRR = 0.98, p = 0.80) or 60% retention (IRR = 0.94, p = 0.40). Herb richness was significantly lower in the control treatment (IRR = 0.72, p < 0.001; Figure \@ref(fig:herb-models)). 
+Herbs and shrubs responded similarly, with intermediate retention levels having the largest positive effects on H and richness.
+In the shrub community, the 30% retention treatment had a significant positive effect on shannon diversity (IRR = 1.21, p = 0.007), while the effect of seed‐tree (IRR = 1.06, p = 0.40), 60% retention (IRR = 1.06, p = 0.50), and control treatments (IRR = 1.09, p = 0.30) were weak and nonsignificant.
+Shrub richness, by contrast, was significantly higher than clearcut at seed‐tree (IRR = 1.28, p = 0.013), 30% (IRR = 1.25, p = 0.027) and 60% retention levels (IRR = 1.51, p \< 0.001), but not in the unlogged control (IRR = 1.05, p = 0.70; Figure \@ref(fig:shrub-models)).
+Herb diversity remained largely unchanged by any treatment, and richness showed no clear change with seed‐tree (IRR = 1.01, p \> 0.9), 30% (IRR = 0.98, p = 0.80) or 60% retention (IRR = 0.94, p = 0.40).
+Herb richness was significantly lower in the control treatment (IRR = 0.72, p \< 0.001; Figure \@ref(fig:herb-models)).
 
-```{r shrub-models, fig.cap="Model means and estimates for shrub vegetation responses. **A.** Shannon-weiner diversity index calculated across all shrub species. **B.** Shrub species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right pannels show incident response rate estimates for each generalized mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r shrub-models, fig.cap="Model means and estimates for shrub vegetation responses. **A.** Shannon-Weiner diversity index calculated across all shrub species. **B.** Shrub species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right panels show incident response rate estimates for each generalized mixed effect model.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 
 plot_means(shrub.shannon, "A") + theme(axis.title.x = element_blank()) + plot_estimates(shrub.shannon) + theme(axis.title.x = element_blank()) + plot_means(shrub.richness, "B") + plot_estimates(shrub.richness) + plot_layout(ncol = 2)
 ```
 
-```{r herb-models, fig.cap="Model means and estimates for herb vegetation responses. **A.** Shannon-weiner diversity index calculated across all herb species. **B.** Herb species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right pannels show beta coefficients for the Shannon diversity model and exponentiated incident response rate estimates for the richness GLMM.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
+```{r herb-models, fig.cap="Model means and estimates for herb vegetation responses. **A.** Shannon-Weiner diversity index calculated across all herb species. **B.** Herb species richness. Vegetation data were collected in per 0.04 ha (r = 11.28 m) National Forest Inventory (NFI) plot per treatment unit in July/August prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]). The left panels contain model means and confidence intervals as dot-whisker plots, with gathered responses data behind. The right panels show beta coefficients for the Shannon diversity model and exponentiated incident response rate estimates for the richness GLMM.", fig.width=11, fig.height=11, echo=FALSE, message=FALSE, warning=FALSE}
 
 plot_means(herb.shannon, "A") + plot_estimates(herb.shannon) + plot_means(herb.richness, "B") + plot_estimates(herb.richness) + plot_layout(ncol = 2)
 ```
 
-In pairwise comparisons of herb richness, all four of the treatments in which harvesting took place had significantly higher richness than the unlogged control plots (Figure \@ref(fig:pwpp-plot)). Meas_seq was a large and significant predictor (β = 1.64, p < 0.001), its strength indicating a significant proliferation of herbs after disturbance (Figure \@ref(fig:herb-splosion)).
+In pairwise comparisons of herb richness, all four of the treatments in which harvesting took place had significantly higher richness than the unlogged control plots (Figure \@ref(fig:pwpp-plot)).
+Meas_seq was a large and significant predictor (β = 1.64, p \< 0.001), its strength indicating a significant proliferation of herbs after disturbance (Figure \@ref(fig:herb-splosion)).
 
 ```{r herb-splosion, fig.cap="Cumulative species richness across all locations, split by treatment and time. Plots were measured in July and August prior to prior to logging and re-assessed one and three summers after harvesting. Data collection followed the NFI ground sampling guidelines ([@canadianforestserviceCanadasNationalForest2008]).", fig.width=9, fig.height=6, echo=FALSE, message=FALSE, warning=FALSE}
 
@@ -264,7 +334,11 @@ source(here("scripts/vegFigures.R"))
 richness_time_plot
 ```
 
-The AHM x control interaction marginally enhanced shrub diversity (IRR = 1.23, p = 0.050). More broadly, treatment-aridity interactions in the understory plant communities drove an occasionally significant positive relationship between aridity and Shannon diversity (shrubs), and richness (shrubs, herbs). In shrub models, where aridity predicts decreasing diversity and richness, this interaction mitigates these effects. Shrub models demonstrate less richness and diversity declines with aridity at higher retention treatments (Figure \@ref(fig:shrub-interactions)). The slope sign of the modelled aridity responses are reversed in control plots (shannon: β = 0.77, p = 0.008; richness: β = 0.77, p = 0.008) and the linear response predictors on AHM become positive (shannon = 0.00175 ± 0.0119, richness = 0.00876 ± 0.0126).
+The AHM x control interaction marginally enhanced shrub diversity (IRR = 1.23, p = 0.050).
+More broadly, treatment-aridity interactions in the understory plant communities drove an occasionally significant positive relationship between aridity and Shannon diversity (shrubs), and richness (shrubs, herbs).
+In shrub models, where aridity predicts decreasing diversity and richness, this interaction mitigates these effects.
+Shrub models demonstrate less richness and diversity declines with aridity at higher retention treatments (Figure \@ref(fig:shrub-interactions)).
+The slope sign of the modelled aridity responses are reversed in control plots (shannon: β = 0.77, p = 0.008; richness: β = 0.77, p = 0.008) and the linear response predictors on AHM become positive (shannon = 0.00175 ± 0.0119, richness = 0.00876 ± 0.0126).
 
 ```{r shrub-interactions, fig.cap="Predictor slopes for scale(AHM) in the Shannon (left) and richness (right) shrub models, varied by treatment through the treatment*AHM interaction term.", fig.width=9, fig.height=6, echo=FALSE, message=FALSE, warning=FALSE}
 
@@ -274,29 +348,39 @@ plot_interaction(shrub.shannon) + theme(legend.position = "none") + plot_interac
 # Discussion
 
 I am saving a few thoughts to return to in the fall, as starting points for research and inquiry.
-## Feedback
 
 Having never tackled an analysis of this scale, I would first and foremost love some feedback on what I have done so far.
 - How do the results read?
 - How do the figures look, and what would you change?
-	- For example, I could indicate on the model means (left panel of all the model figures) which pairwise comparisons are significant. Would that clutter things up?
-- How do 30% and 60% read? Should we call them large and small patch retention to more honestly reflect the variance in canopy closure?
+- For example, I could indicate on the model means (left panel of all the model figures) which pairwise comparisons are significant.
+Would that clutter things up?
+- How do 30% and 60% read?
+Should we call them large and small patch retention to more honestly reflect the variance in canopy closure?
 ## Treatment responses
 
 While it is not the most compelling story, the most obvious finding is that legacy and recovery time dominate in all groups—we have strong evidence for pre‑harvest legacies and a rapid (3 yr) rebound in the understory, and the effects are far more consistent than aridity and harvest treatment.
 
-The model means are shaped as either a peak or trough in most cases, and I want to do some research into how this fits with existing intermediate-disturbance hypotheses. Intuitively it makes sense that our vegetation data is depicting flourishing diversity in moderately disturbed successional communities, especially given that the intermediate retention treatments offer huge heterogeneity in habitat. Having a map that shows this could be a nice supplementary figure.
+The model means are shaped as either a peak or trough in most cases, and I want to do some research into how this fits with existing intermediate-disturbance hypotheses.
+Intuitively it makes sense that our vegetation data is depicting flourishing diversity in moderately disturbed successional communities, especially given that the intermediate retention treatments offer huge heterogeneity in habitat.
+Having a map that shows this could be a nice supplementary figure.
 
-Bryoids are an obvious discussion point, in that any sort of disturbance hammers them. There is some rebound in the 3-year post logging measurements. Perhaps there is a story about who takes advantage of the understory at what time, where we get this early successional surge of non-woody vascular plants, and the bryoids take much longer to return.
+Bryoids are an obvious discussion point, in that any sort of disturbance hammers them.
+There is some rebound in the 3-year post logging measurements.
+Perhaps there is a story about who takes advantage of the understory at what time, where we get this early successional surge of non-woody vascular plants, and the bryoids take much longer to return.
 
 ### Aridity interactions
-Aridity (scaled AHM) by itself has minimal effects but becomes important in intermediate-retention plots where some of the previous plant community structure remains. I should do some research into drought and climate predictions for the areas where our sites are, given that retention can ameliorate the effect of aridity in understory communities.
+
+Aridity (scaled AHM) by itself has minimal effects but becomes important in intermediate-retention plots where some of the previous plant community structure remains.
+I should do some research into drought and climate predictions for the areas where our sites are, given that retention can ameliorate the effect of aridity in understory communities.
 
 Jean also suggested looking into the difference in plant communities between wetter and dryer sites, because their may be a story about the types of plants changing, even if the overall richness any diversity are not.
 
 ### Canopy closure
 
-I would like to have a discussion about the canopy closure within each treatment, and the disturbance characteristics that accompanied each logging style. This might be appropriate for the methods, when we describe the treatments as they were applied, and then we could pick it up in the discussion again. Did herbs explode more or less equally between clearcut, 10%, and 30%, because the ground disturbance and machinery were working similarly? Figure \@ref(fig:canopy-fig) is perhaps a starting point.
+I would like to have a discussion about the canopy closure within each treatment, and the disturbance characteristics that accompanied each logging style.
+This might be appropriate for the methods, when we describe the treatments as they were applied, and then we could pick it up in the discussion again.
+Did herbs explode more or less equally between clearcut, 10%, and 30%, because the ground disturbance and machinery were working similarly?
+Figure \@ref(fig:canopy-fig) is perhaps a starting point.
 
 ```{r canopy-fig, fig.cap="Whole-community species richness calculated for discrete retention treatments (boxplots) and across canopy closure in all plots and treatments (scatterplot and line of best fit).", echo=FALSE, message=FALSE, warning=FALSE}
 ggplot(data = richness, 
@@ -312,11 +396,15 @@ ggplot(data = richness,
 
 ## Successional responses
 
-The explosion of herbs between year one and three is interesting, and likely dominates the herb model fit, masking the treatment response, in the sense that the control (which did not experience this boom, Figure \@ref(fig:herb-splosion), is significantly lower than everything else. Meas_seq was significant in lots of other places too, so making more plots like this could yield interesting results.
+The explosion of herbs between year one and three is interesting, and likely dominates the herb model fit, masking the treatment response, in the sense that the control (which did not experience this boom, Figure \@ref(fig:herb-splosion), is significantly lower than everything else.
+Meas_seq was significant in lots of other places too, so making more plots like this could yield interesting results.
 
 # Next steps
 
-In our final meeting, Jean mentioned that one could examine percent cover the same way we have looked at richness and Shannon. I want to wait on this. First, because it seems closely linked to carbon data and thus deserves appropriate comparison. Second, because we have year-to-year variation in what plots were measured, we'll need to be creative on how percent cover is used (see cumulative percent cover Figure \@ref(fig:pct-cov-by-year) below).
+In our final meeting, Jean mentioned that one could examine percent cover the same way we have looked at richness and Shannon.
+I want to wait on this.
+First, because it seems closely linked to carbon data and thus deserves appropriate comparison.
+Second, because we have year-to-year variation in what plots were measured, we'll need to be creative on how percent cover is used (see cumulative percent cover Figure \@ref(fig:pct-cov-by-year) below).
 
 ```{r pct-cov-by-year, fig.cap="Cumulative percent cover, separated by the round of observations done, and the treatment. Colours split the veg groups. Significant change in the control treatment thus demans further inquiry, and careful comparison.", fig.width=11, fig.height=8, echo=FALSE, message=FALSE, warning=FALSE}
 
@@ -342,38 +430,13 @@ ggplot(data = veg %>%
 
 ```
 
-Traits and species arrival are another angle we can pursue. Jean is going to build out the trait sheet that Brie sent me with disturbance characteristics, so that we can build a figure that tracks the arrival of species. I'm really interested to know if there is a certain set of species that is accounting for the herb explosion or other big shifts in community composition, so I look forward to that.
+Traits and species arrival are another angle we can pursue.
+Jean is going to build out the trait sheet that Brie sent me with disturbance characteristics, so that we can build a figure that tracks the arrival of species.
+I'm really interested to know if there is a certain set of species that is accounting for the herb explosion or other big shifts in community composition, so I look forward to that.
 
 I will leave it there for now–it has been a privilege to work on this project, and I look forward to digging deeper and getting my hands on the carbon data when I return!
 
 # References
 
-Barr, D. J., Levy, R., Scheepers, C., & Tily, H. J. (2013). Random effects structure for confirmatory hypothesis testing: Keep it maximal. _Journal of Memory and Language_, _68_(3), 255–278. [https://doi.org/10.1016/j.jml.2012.11.001](https://doi.org/10.1016/j.jml.2012.11.001)
-
-Bartoń, K. (2024). _MuMIn: Multi-model inference_ [Manual]. [https://CRAN.R-project.org/package=MuMIn](https://CRAN.R-project.org/package=MuMIn)
-
-Bolker, B. M., Brooks, M. E., Clark, C. J., Geange, S. W., Poulsen, J. R., Stevens, M. H. H., & White, J.-S. S. (2009). Generalized linear mixed models: a practical guide for ecology and evolution. _Trends in Ecology & Evolution_, _24_(3), 127–135. [https://doi.org/10.1016/j.tree.2008.10.008](https://doi.org/10.1016/j.tree.2008.10.008)
-
-Bolker, B., & Robinson, D. (2024). _broom.mixed: Tidying methods for mixed models_ [Manual]. [https://CRAN.R-project.org/package=broom.mixed](https://CRAN.R-project.org/package=broom.mixed)
-
-Brooks, M. E., Kristensen, K., van Benthem, K. J., Magnusson, A., Berg, C. W., Nielsen, A., Skaug, H. J., Maechler, M., & Bolker, B. M. (2017). glmmTMB balances speed and flexibility among packages for zero-inflated generalized linear mixed modeling. _The R Journal_, _9_(2), 378–400. [https://doi.org/10.32614/RJ-2017-066](https://doi.org/10.32614/RJ-2017-066)
-
-Burnham, K. P., & Anderson, D. R. (Eds.). (2002). Formal Inference From More Than One Model: Multimodel Inference (MMI). In _Model Selection and Multimodel Inference: A Practical Information-Theoretic Approach_ (pp. 149–205). Springer. [https://doi.org/10.1007/978-0-387-22456-5_4](https://doi.org/10.1007/978-0-387-22456-5_4)
-
-Cade, B. S. (2015). Model averaging and muddled multimodel inferences. _Ecology_, _96_(9), 2370–2382. [https://doi.org/10.1890/14-1639.1](https://doi.org/10.1890/14-1639.1)
-
-Canadian Forest Service & Natural Resources Canada. (2008). _Canada’s National Forest Inventory ground sampling guidelines: specifications for ongoing measurement_. Pacific Forestry Centre. [https://ostrnrcan-dostrncan.canada.ca/handle/1845/250757](https://ostrnrcan-dostrncan.canada.ca/handle/1845/250757)
-
-Harrison, X. A., Donaldson, L., Correa-Cano, M. E., Evans, J., Fisher, D. N., Goodwin, C. E. D., Robinson, B. S., Hodgson, D. J., & Inger, R. (2018). A brief introduction to mixed effects modelling and multi-model inference in ecology. _PeerJ_, _6_, e4794. [https://doi.org/10.7717/peerj.4794](https://doi.org/10.7717/peerj.4794)
-
-Lenth, R. V. (2025). _emmeans: Estimated marginal means, aka least-squares means_ [Manual]. [https://CRAN.R-project.org/package=emmeans](https://CRAN.R-project.org/package=emmeans)
-
-Silk, M. J., Harrison, X. A., & Hodgson, D. J. (2020). Perils and pitfalls of mixed-effects regression models in biology. _PeerJ_, _8_, e9522. [https://doi.org/10.7717/peerj.9522](https://doi.org/10.7717/peerj.9522)
-
-Solt, F., & Hu, Y. (2024). _dotwhisker: Dot-and-whisker plots of regression results_ [Manual]. [https://CRAN.R-project.org/package=dotwhisker](https://CRAN.R-project.org/package=dotwhisker)
-
-Whittingham, M. J., Stephens, P. A., Bradbury, R. B., & Freckleton, R. P. (2006). Why do we still use stepwise modelling in ecology and behaviour? _Journal of Animal Ecology_, _75_(5), 1182–1189. [https://doi.org/10.1111/j.1365-2656.2006.01141.x](https://doi.org/10.1111/j.1365-2656.2006.01141.x)
-
-Wickham, H. (2016). _ggplot2: Elegant graphics for data analysis_. Springer-Verlag New York. [https://ggplot2.tidyverse.org](https://ggplot2.tidyverse.org)
-
-Xie, Y. (2016). _bookdown: Authoring books and technical documents with R markdown_. Chapman and Hall/CRC. [https://bookdown.org/yihui/bookdown](https://bookdown.org/yihui/bookdown)
+::: {#refs}
+:::
