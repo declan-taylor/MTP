@@ -12,12 +12,7 @@
 
 library(tidyverse)
 
-## 1.1 Loading climate data ----
-
-source("./scripts/joining_aridity.R")
-
-
-## 1.2 Load the 2017-2021 data ----
+## 1.1 Load the 2017-2021 data ----
 
 veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
 # renaming columns
@@ -25,7 +20,7 @@ colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq
 
 
 
-### 1.2.1 Addressing the burned data at Alex Fraser---- 
+### 1.1.1 Addressing the burned data at Alex Fraser---- 
 
 # Jean and Suzanne decided to include this, so we need to repair the treatment
 # info upstream of the rest of the data cleaning.
@@ -49,7 +44,7 @@ veg2017_2021 <- veg2017_2021 %>%
   ))
   
 
-## 1.3 Adding in 2024 data----
+## 1.2 Adding in 2024 data----
 
 ## veg_2024 combines all of the 2024 files Jean gave me, which I've put in the 
 ## "raw 2024" folder. This process can easily be repeated for future years by
@@ -75,7 +70,7 @@ veg_2024 <- list.files(path = "./data/vegetation/raw2024",
 
 colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
-## 1.4 Combine and cleaning data ----
+## 1.3 Combine and cleaning data ----
 ## For explanation of the modifications below, see `vegCleaning.R`
 veg <- bind_rows(veg2017_2021
                  , veg_2024) %>%

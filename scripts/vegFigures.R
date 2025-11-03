@@ -9,7 +9,7 @@
 # 1. Load packages -------------------------------------------------------------
 library(tidyverse)
 
-## 1.1 Load data
+## 1.1 Load data ---------------------------------------------------------------
 # we would want to run at least vegData and vegAnalysis
 
 # 2. Data figures --------------------------------------------------------------
@@ -72,7 +72,4 @@ pct_cov_bar <- ggplot(data = veg_long)+
   labs(x = "Retention Treatment",
        y = "Percent cover by vegetation group") +
   theme_bw()
-
-
-# 3. Model figures -------------------------------------------------------------
 

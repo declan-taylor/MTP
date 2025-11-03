@@ -46,6 +46,8 @@ Something I would like to fit into this paper's introduction is a sentence that 
 
 > Forests are enormous sinks of carbon, and sources of filtered groundwater, food, habitat, fuel, knowledge, oxygen, and wood.
 
+## Extra scraps:
+And then we could continue into the introduction: "Douglas-fir (*Pseudotsuga menziesii* var. *glauca* (Beissn.) Franco) temperate forests in interior British Columbia, Canada are rich examples of the above, covering XX% of the province and making up XX of its harvest lands. Damaging silvicultural practices have...."
 ## Hypotheses
 
 We haven't formally agreed on what our hypotheses are yet.

@@ -13,6 +13,14 @@ status: Ongoing
 task type: Writing
 deadline: 2024-04-18
 ---
+## Word DOCX formatting
+
+	  `P-value` < 0.001 ~ if_else(is_html, "p&lt;0.001", "$p<0.001$"),
+
+The above line tells it to write "$p<0.001$" if not rendering HTML. Lets see if the dollar signs are actually knit into the word document.
+
+## --- begin manuscript ---
+
 
 ```{r setup, include=FALSE, echo=FALSE}
 knitr::opts_chunk$set(echo = FALSE)
