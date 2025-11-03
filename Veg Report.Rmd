@@ -350,13 +350,11 @@ plot_interaction(shrub.shannon) + theme(legend.position = "none") + plot_interac
 I am saving a few thoughts to return to in the fall, as starting points for research and inquiry.
 
 Having never tackled an analysis of this scale, I would first and foremost love some feedback on what I have done so far.
-- How do the results read?
-- How do the figures look, and what would you change?
-- For example, I could indicate on the model means (left panel of all the model figures) which pairwise comparisons are significant.
-Would that clutter things up?
-- How do 30% and 60% read?
-Should we call them large and small patch retention to more honestly reflect the variance in canopy closure?
-## Treatment responses
+
+-   How do the results read?
+-   How do the figures look, and what would you change?
+-   For example, I could indicate on the model means (left panel of all the model figures) which pairwise comparisons are significant. Would that clutter things up?
+-   How do 30% and 60% read? Should we call them large and small patch retention to more honestly reflect the variance in canopy closure? \## Treatment responses
 
 While it is not the most compelling story, the most obvious finding is that legacy and recovery time dominate in all groups—we have strong evidence for pre‑harvest legacies and a rapid (3 yr) rebound in the understory, and the effects are far more consistent than aridity and harvest treatment.
 
@@ -373,7 +371,7 @@ Perhaps there is a story about who takes advantage of the understory at what tim
 Aridity (scaled AHM) by itself has minimal effects but becomes important in intermediate-retention plots where some of the previous plant community structure remains.
 I should do some research into drought and climate predictions for the areas where our sites are, given that retention can ameliorate the effect of aridity in understory communities.
 
-Jean also suggested looking into the difference in plant communities between wetter and dryer sites, because their may be a story about the types of plants changing, even if the overall richness any diversity are not.
+Jean also suggested looking into the difference in plant communities between wetter and dryer sites, because we could investigate the types of plants changing, even if the overall richness and diversity does not.
 
 ### Canopy closure
 
@@ -406,7 +404,7 @@ I want to wait on this.
 First, because it seems closely linked to carbon data and thus deserves appropriate comparison.
 Second, because we have year-to-year variation in what plots were measured, we'll need to be creative on how percent cover is used (see cumulative percent cover Figure \@ref(fig:pct-cov-by-year) below).
 
-```{r pct-cov-by-year, fig.cap="Cumulative percent cover, separated by the round of observations done, and the treatment. Colours split the veg groups. Significant change in the control treatment thus demans further inquiry, and careful comparison.", fig.width=11, fig.height=8, echo=FALSE, message=FALSE, warning=FALSE}
+```{r pct-cov-by-year, fig.cap="Cumulative percent cover, separated by the round of observations done, and the treatment. Colours split the veg groups. Significant change in the control treatment thus demands further inquiry, and careful comparison.", fig.width=11, fig.height=8, echo=FALSE, message=FALSE, warning=FALSE}
 
 ggplot(data = veg %>%
            reframe(ec_spp_pct = sum(ec_spp_pct),
