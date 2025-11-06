@@ -1,0 +1,30 @@
+﻿Variable,Description
+location,the site
+treatment,harvesting treatment (forest retention)
+rep,which block replicate within the site
+NFI_id,unique ID number
+meas_seq,"pre, 1 year after harvest, or 3 years after logging"
+liveRoot_lrg,Roots of large live trees & snags (0.222)
+liveRoot_sm,Roots of small live trees & snags (0.222)
+stumpRoot,roots of stumps
+soil_min_15,mineral soil   0-15 cm
+soil_min_35,mineral soil   15-35 cm
+soil_min_55,mineral soil    35-55 cm
+soil_min_75,mineral soil   55-75 cm
+soil_min_100,mineral soil    75-100 cm
+ff,Forest floor
+cwd,coarse woody debris
+swd,small woody debris 
+fwd,fine woody debris
+bryoid,carbon in bryoid tissues
+herb,carbon in herb tissues
+shrub_sm,carbon in shrubs < 1.3m
+shrub_lrg,carbon in shrubs > 1.3m tall
+stump,carbon in stumps
+liveTree_lrg,Large live trees (>9 cm DBH)
+deadTree_lrg,Large dead trees (>9 cm DBH)
+liveTree_sm,Small live trees (<9cm DBH)
+deadTree_sm,Small dead trees (<9cm DBH)
+,
+,
+Note: all numbers in Mg/ha of carbon,
