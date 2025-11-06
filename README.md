@@ -17,6 +17,7 @@ Set your set your working directory to the top of this repository's tree if you 
 source("./scripts/joining_aridity.R")
 ```
 
+### . Introductory Figures
 ### . Vegetation
 
 #### Data prep

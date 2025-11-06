@@ -22,8 +22,10 @@ colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq
 
 ### 1.1.1 Addressing the burned data at Alex Fraser---- 
 
-# Jean and Suzanne decided to include this, so we need to repair the treatment
-# info upstream of the rest of the data cleaning.
+#' Spring2025: Jean and Suzanne decided to include this, so we need to repair the treatment
+#' info upstream of the rest of the data cleaning.
+#' Fall 2025: I really don't think we should be including the burned data, so 
+#' I am going to comment out the code below.
 
 # Looking for the correct treatments from the climateNFI dataframe
 
@@ -33,15 +35,15 @@ climateNFI %>%
     (filter(veg2017_2021, grepl("burn", treatment)))$NFI_id # burned NFI_id plots
     ))
 
-veg2017_2021 <- veg2017_2021 %>%
-  mutate(treatment = case_when(
-    NFI_id == 2508011 ~ "seed tree",
-    NFI_id == 2508012 ~ "30% retention",
-    NFI_id == 2508013 ~ "60% retention",
-    NFI_id == 2508014 ~ "clearcut",
-    NFI_id == 2508015 ~ "control",
-    .default = treatment
-  ))
+#veg2017_2021 <- veg2017_2021 %>%
+#  mutate(treatment = case_when(
+#    NFI_id == 2508011 ~ "seed tree",
+#    NFI_id == 2508012 ~ "30% retention",
+#    NFI_id == 2508013 ~ "60% retention",
+#    NFI_id == 2508014 ~ "clearcut",
+#    NFI_id == 2508015 ~ "control",
+#    .default = treatment
+#  ))
   
 
 ## 1.2 Adding in 2024 data----
@@ -110,8 +112,9 @@ veg <- bind_rows(veg2017_2021
       vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
       .default = vegGroup),
     ) %>%
-  # Remove burned and dropped treatments
-  filter(!grepl("dropped", treatment)) %>%
+  # Remove dropped and burnt treatments
+  filter(!grepl("dropped", treatment),
+         !grepl("burn", treatment)) %>%
   mutate(location = as.factor(location),
          treatment = as.factor(treatment),
          plotType = as.factor(plotType),

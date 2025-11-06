@@ -4,9 +4,10 @@ library(tidyverse)
 library(ggplot2)
 library(patchwork)
 
-# 1. Import Data----
-burn <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
-colnames(burn) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
+# 1. Import Data ---------------------------------------------------------------
+
+veg_burn <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
+colnames(veg_burn) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
 ## 1a. climate data----
 plot_IDs <- read_csv("./data/NFI_plot_list.csv") %>%
@@ -45,10 +46,10 @@ burnClimate <- full_join(
   mutate(treatment = as.factor(treatment),
          AHM = as.factor(AHM))
 
-rm(plot_IDs)
+rm(climate, plot_IDs)
 
 ## 1b. Clean up burn data as we do in the vegData.R workflow.----
-burnAF <- burn %>%
+burnAF <- veg_burn %>%
   ungroup() %>%
   # Fix the species codes
   mutate(spp = gsub(" {2,}", " ", spp),
@@ -148,7 +149,8 @@ theme_custom <- theme(
   legend.position = 'top'
 )
 
-# 2. Make Figures----
+# 2. Make Figures --------------------------------------------------------------
+
 ## 2a. Radial SPP figure.----
 burnSPP <- 
   ggplot(burn_noTreatment,
@@ -192,6 +194,8 @@ burnSPP <-
   )+
   facet_wrap(~forest_type)
 
+burnSPP
+
 ggsave("AF veg overview.png",
        plot = burnSPP,
        path = "./info_for_boss/",
@@ -222,6 +226,8 @@ ggplot() +
         legend.position = 'bottom'
   )+
   facet_wrap(~forest_type)
+
+burnRichness
 
 ## 2c. Percent cover figure----
 burnCover <-
@@ -275,6 +281,8 @@ burnCover <-
   )+
   facet_wrap(~forest_type)
 
+burnCover
+
 # Test the patchwork layout.
 burnRichness + burnCover + plot_layout(ncol = 1)
 
@@ -284,6 +292,59 @@ ggsave("AF cover and richness.png",
        path = "./info_for_boss/",
        device = "png",
        scale = 1.1)
+
+
+## 2d. Understory cover --------------
+# !!destructive step that overwrites the veg_burn dataframe above. Also requires
+# loading in `veg` from `vegData.R`.
+# November 2025 addition to confirm we're dropping burned sites.
+
+veg_burn <- veg %>%
+  filter(location == "AF", EC_id != "A") %>%
+  left_join(burnClimate,
+            by = c("NFI_id")) %>%
+  select(-c('treatment.x')) %>%
+  rename(treatment = treatment.y) %>%
+  mutate(forest_type = gsub("[0-9]", "", `FIELD PLOT NO.`)) %>%
+  filter(vegGroup != "GERMINANT")
+
+# calculate total understory pct cover for each plot
+burn_pct_cov <- veg_burn %>%
+  summarise(plot_pct_cov = sum(ec_spp_pct),
+            .by = c("forest_type", "meas_seq"))
+
+veg_burn <- veg_burn %>%
+  summarise(spp_pct = sum(ec_spp_pct),
+            .by = c("forest_type", "meas_seq", "vegGroup", "spp")) %>%
+  left_join(burn_pct_cov,
+            by = c("forest_type", "meas_seq")) %>%
+  mutate(spp_pct_frac = spp_pct / plot_pct_cov,
+         prop = spp_pct_frac / sum(spp_pct_frac),
+         meas_seq = as.factor(meas_seq))
+
+ggsave("burn_veg_composition.jpeg", 
+       plot = last_plot(), device = "jpeg",
+       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/burn")
+
+ggplot(veg_burn, aes(x = 1, y = prop, fill = vegGroup)) +
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  facet_grid(forest_type ~ meas_seq) +
+  # only label slices >= 10%
+  geom_text(
+    data = subset(veg_burn, spp_pct_frac >= 0.09),
+    aes(label = spp),
+    #position = position_stack(vjust = 0.5),
+    size = 3,
+    color = "black"
+  ) +
+  scale_fill_manual(values = c("#2E7D32", "#A3C373", "#A5D6A7", "#7A6F55")) +
+  theme_void() +
+  theme(
+    strip.text = element_text(face = "bold", size = 10),
+    legend.position = "right"
+  ) +
+  scale_y_continuous(expand = c(0, 0))
 
 
 # 3. Burn Statistics----
