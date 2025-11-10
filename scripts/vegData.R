@@ -77,6 +77,7 @@ colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "
 veg <- bind_rows(veg2017_2021
                  , veg_2024) %>%
   ungroup() %>%
+  
   # Fix the species codes
   mutate(spp = gsub(" {2,}", " ", spp),
          spp = gsub("0", "O", spp),
@@ -94,35 +95,46 @@ veg <- bind_rows(veg2017_2021
            .default = spp)
          ) %>%
   mutate(
-    # Fix treatment and sequence year irregularities
+    # Fix mixed up treatments
     treatment = case_when(
-      # Fix mixed up treatments
       NFI_id == 2508005 ~ "60% retention",
       NFI_id == 2507004 ~ "seed tree",
       NFI_id == 2507005 ~ "60% retention",
       .default = str_to_lower(treatment)),
+    
+    # Fixed mixed up sequence-year matches
     meas_seq = case_when(
-      # Fixed mixed up sequence-year matches
       location == "RF" & meas_seq == 0 & grepl("2018", date) ~ 1,
-      .default = meas_seq
-    ),
+      .default = meas_seq),
+    
     # Replacing trees in the D layer with germinant conifer status.
     vegGroup = case_when(
       EC_id == "D" & vegGroup == "TREE" ~ "GERMINANT",
       vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
       .default = vegGroup),
     ) %>%
-  # Remove dropped and burnt treatments
-  filter(!grepl("dropped", treatment),
-         !grepl("burn", treatment)) %>%
+  
+  filter(
+    # Remove dropped treatments
+    !grepl("dropped", treatment),
+    
+    # Remove burnt treatments
+    !grepl("burn", treatment),
+    
+    # Remove all year-1 controls because it's only 3 sites.
+    !(meas_seq == 1 & treatment == "control"),
+    
+    # Remove RF replicate 4 (done by NFI_id because replicate values aren't 
+    # added until later.)
+    !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020))) %>%
+  
   mutate(location = as.factor(location),
          treatment = as.factor(treatment),
          plotType = as.factor(plotType),
          EC_id = as.factor(EC_id),
          spp = as.factor(spp),
          vegGroup = as.factor(vegGroup),
-         meas_seq = as.factor(meas_seq)
-  ) %>%
+         meas_seq = as.factor(meas_seq)) %>%
   mutate(
     # order the factors properly
     treatment = factor(treatment, levels=c('clearcut',
@@ -130,6 +142,7 @@ veg <- bind_rows(veg2017_2021
                                     '30% retention',
                                     '60% retention', 
                                     'control')),
+    
     # Create a numeric retention variable
     retention = case_when(
            treatment == "clearcut" ~ 0,
@@ -278,4 +291,4 @@ veg_long <- group_calcs %>%
             by = c("NFI_id", "treatment"))
 
 
-rm(NAR.2502002, group_calcs, total_calcs, pre_logging, climateNFI)
+#rm(NAR.2502002, group_calcs, total_calcs, pre_logging, climateNFI)

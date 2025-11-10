@@ -2,7 +2,7 @@
 #' @Description: The code and notes involved in analyzing the veg data. Because
 #' of the odd data distributions, I worked through several models, each with a 
 #' different distribution, all before validating and reducing the best fitting 
-#' candidate. If you haven't alrady, open the sidebar to navigate this script. 
+#' candidate. If you haven't already, open the sidebar to navigate this script. 
 #' It is reasonably laid out, but very long.
 
 #' @Author Declan Taylor
@@ -46,11 +46,6 @@ explore_variables <- function(data, response_var_as_string, var_list){
 
 ## 1.2 Load data ----
 source("./scripts/vegData.R")
-# Drop RF replicate 4, since there are no pre-measurements at it.
-shannon <- filter(shannon, 
-                  !(location == "RF" & replicate == 4)) # Removing the site with incomplete prelogging measurements
-richness <- filter(richness,
-                   !(location =="RF" & replicate == 4))
 
 #  ——————————————---------------------------------------------------------------
 # 2. Shannon models  -----------------------------------------------------------
