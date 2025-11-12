@@ -66,7 +66,8 @@ burnAF <- veg_burn %>%
          spp = case_when(
            location != "MK" ~ gsub("^(PINU CON)$", "\\1 LAT", spp),
            .default = spp)
-  ) %>%
+         ) %>%
+  
   mutate(
     # Fix treatment and sequence year irregularities
     treatment = case_when(
@@ -86,9 +87,20 @@ burnAF <- veg_burn %>%
       vegGroup == "CONIFER GERMINANT" ~ "GERMINANT",
       .default = vegGroup),
   ) %>%
-  filter( location == "AF"
-    #grepl("burn", treatment)
-    ) %>%
+  
+  filter(
+    # Remove dropped treatments
+    !grepl("dropped", treatment),
+    
+    # Remove all year-1 controls because it's only 3 sites.
+    !(meas_seq == 1 & treatment == "control"),
+    
+    # Remove RF replicate 4 (done by NFI_id because replicate values aren't 
+    # added until later.)
+    !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020)),
+    
+    location == "AF") %>%
+  
   mutate(location = as.factor(location),
          treatment = as.factor(str_to_lower(treatment)),
          plotType = as.factor(plotType),
@@ -97,6 +109,7 @@ burnAF <- veg_burn %>%
          spp = as.factor(spp),
          vegGroup = as.factor(vegGroup)
   ) %>%
+  
   left_join(burnClimate,
             by = c("NFI_id")) %>%
   select(-c('treatment.x')) %>%
@@ -299,13 +312,8 @@ ggsave("AF cover and richness.png",
 # loading in `veg` from `vegData.R`.
 # November 2025 addition to confirm we're dropping burned sites.
 
-veg_burn <- veg %>%
-  filter(location == "AF", EC_id != "A") %>%
-  left_join(burnClimate,
-            by = c("NFI_id")) %>%
-  select(-c('treatment.x')) %>%
-  rename(treatment = treatment.y) %>%
-  mutate(forest_type = gsub("[0-9]", "", `FIELD PLOT NO.`)) %>%
+veg_burn <- burnAF %>%
+  filter(EC_id != "A")%>%
   filter(vegGroup != "GERMINANT")
 
 # calculate total understory pct cover for each plot
@@ -314,41 +322,209 @@ burn_pct_cov <- veg_burn %>%
             .by = c("forest_type", "meas_seq"))
 
 veg_burn <- veg_burn %>%
+  mutate(treatment = gsub(" \\(burn\\)", "", treatment, perl = TRUE)) %>%
+  filter(treatment == "control") %>%
+  summarise(spp_pct = sum(ec_spp_pct),
+            .by = c("forest_type", "meas_seq", "vegGroup", "spp")) %>%
+  left_join(burn_pct_cov,
+            by = c("forest_type", "meas_seq")) %>%
+  mutate(meas_seq = as.factor(meas_seq),
+         
+         # Create harvest column
+         harvest = case_when(
+           # Give the meas_seq more descriptive names, and set a coresponding index.
+           meas_seq == 0 ~ "pre-logging",
+           meas_seq == 1 ~ "1yr post",
+           meas_seq == 2 ~ "3yr post")) %>%
+  mutate(harvest = fct_reorder(harvest, as.numeric(meas_seq)))
+
+ggplot(veg_burn,
+       aes(x = 1, 
+           y = spp_pct, 
+           fill = vegGroup)) +
+  
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  facet_grid(forest_type ~ harvest) +
+  scale_fill_manual(values = c("#2E7D32", "#A3C373", "#A5D6A7", "#7A6F55")) +
+  scale_y_continuous(expand = c(0, 0)) +
+  
+  # stripping the radial plot of requisite / messy elements
+  theme_bw() +
+  theme(
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    panel.grid = element_blank(),
+    axis.title = element_blank(),
+    strip.text = element_text(face = "bold", size = 10),
+    legend.position = "right",
+    strip.background = element_rect(fill="white")
+  )
+
+## 2e. Overall cover cover --------------
+# !!destructive step that overwrites the veg_burn dataframe above. Also requires
+# loading in `veg` from `vegData.R`.
+# November 2025 addition to confirm we're dropping burned sites.
+
+veg_burn <- burnAF %>%
+ # filter(EC_id != "A")%>%
+  filter(vegGroup != "GERMINANT")
+
+# calculate total understory pct cover for each plot
+burn_pct_cov <- veg_burn %>%
+  summarise(plot_pct_cov = sum(ec_spp_pct),
+            .by = c("forest_type", "meas_seq"))
+
+veg_burn <- veg_burn %>%
+  mutate(treatment = gsub(" \\(burn\\)", "", treatment, perl = TRUE)) %>%
+  filter(treatment == "control") %>%
   summarise(spp_pct = sum(ec_spp_pct),
             .by = c("forest_type", "meas_seq", "vegGroup", "spp")) %>%
   left_join(burn_pct_cov,
             by = c("forest_type", "meas_seq")) %>%
   mutate(spp_pct_frac = spp_pct / plot_pct_cov,
-         prop = spp_pct_frac / sum(spp_pct_frac),
-         meas_seq = as.factor(meas_seq))
+         #prop = spp_pct_frac / sum(spp_pct_frac),
+         meas_seq = as.factor(meas_seq),
+         
+         # Create harvest column
+         harvest = case_when(
+           # Give the meas_seq more descriptive names, and set a corresponding index.
+           meas_seq == 0 ~ "pre-logging",
+           meas_seq == 1 ~ "1yr post",
+           meas_seq == 2 ~ "3yr post")) %>%
+  mutate(harvest = fct_reorder(harvest, as.numeric(meas_seq)))
 
-ggsave("burn_veg_composition.jpeg", 
-       plot = last_plot(), device = "jpeg",
-       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/burn")
-
-ggplot(veg_burn, aes(x = 1, y = prop, fill = vegGroup)) +
+ggplot(veg_burn,
+       aes(x = 1, 
+           y = spp_pct, 
+           fill = vegGroup)) +
+  
   geom_bar(stat = "identity", width = 1, color = "white") +
   coord_polar(theta = "y") +
-  facet_grid(forest_type ~ meas_seq) +
-  # only label slices >= 10%
-  geom_text(
-    data = subset(veg_burn, spp_pct_frac >= 0.09),
-    aes(label = spp),
-    #position = position_stack(vjust = 0.5),
-    size = 3,
-    color = "black"
-  ) +
+  facet_grid(forest_type ~ harvest) +
   scale_fill_manual(values = c("#2E7D32", "#A3C373", "#A5D6A7", "#7A6F55")) +
-  theme_void() +
+  scale_y_continuous(expand = c(0, 0)) +
+  
+  # stripping the radial plot of requisite / messy elements
+  theme_bw() +
   theme(
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    panel.grid = element_blank(),
+    axis.title = element_blank(),
     strip.text = element_text(face = "bold", size = 10),
-    legend.position = "right"
-  ) +
-  scale_y_continuous(expand = c(0, 0))
+    legend.position = "right",
+    strip.background = element_rect(fill="white")
+  )
 
 
-# 3. Burn Statistics----
-## 3a. canopy ANOVA
+## 2f. Compute burn numbers  ----
+#' (1), veg composition of big species at SBS and ICH
+#' (2), the change in large / small tree carbon pools, mineral soil and FF ammounts.
+
+### 2e.1 veg composition -----
+View(
+veg_burn %>%
+  #filter(EC_id != "A")%>% # STOP AND ASK WHETHER THIS IS NEEDED!
+  arrange(vegGroup, meas_seq, spp_pct, .desc = FALSE))
+
+View(
+  burnC %>%
+    filter(treatment == "control (burn)" | treatment == "control") %>%
+    select(-c("treatment")) %>%
+    arrange(c_pool, meas_seq, carbon, .desc = FALSE))
+  
+
+# 3. Carbon burn figures -------------------------------------------------------
+
+#' Requires figC from `carbonExplore.R`, but ensure the parent data is dropping 
+#' burnt treatments!
+
+burnC <- carbon %>%
+  
+  filter(location == "AF") %>%
+  
+  # Add a relevel for the treatments and the locations
+  # mutate(treatment = fct_relevel(treatment,
+  #                               "clearcut", "seed tree", "30% retention", 
+  #                               "60% retention", "control")) %>%
+  # Add AHM
+  left_join(climateNFI %>%
+              select(c("NFI_id", "replicate", "AHM")),
+            by = "NFI_id") %>%
+  
+  # For sums to not destroy NAs, NAs must be 0 (mathamatically sound since 2+3+NA = NA, 2+3+0 = 5).
+  mutate(replace(., is.na(.), 0)) %>%
+  
+  # Sum the reservoirs
+  summarise(AHM = mean(AHM),
+            roots = mean(liveRoot_lrg + liveRoot_sm + stumpRoot),
+            soil_min = mean(soil_min_15 + soil_min_35 + soil_min_55),
+            ff = mean(ff),
+            debris = mean(cwd + swd + fwd),
+            liveTree_lrg = mean(liveTree_lrg),
+            liveTree_sm = mean(liveTree_sm),
+            understory = mean(bryoid + herb + shrub_lrg + shrub_sm),
+            dead_trees = mean(stump + deadTree_sm + deadTree_lrg),
+            .by = c("location", "replicate", "treatment", "harvest", "meas_seq")) %>%
+  pivot_longer(cols = roots:dead_trees,   # all your carbon columns
+               names_to = "c_pool",
+               values_to = "carbon") %>%
+  
+  # Assign indices to the carbon pools
+  mutate(pool_pos = c("soil_min" = 1,
+                      "ff" = 2,
+                      "roots" = 3,
+                      "debris" = 4,
+                      "understory" = 5,
+                      "liveTree_lrg" = 7,
+                      "liveTree_sm" = 6,
+                      "dead_trees" = 8)[c_pool],
+         forest_type = case_when(
+           replicate == 1 ~ "ICH",
+           replicate == 2 ~ "IDF",
+           replicate == 3 ~ "SBS (burnt)"),
+         
+  # Reorder the locations by aridity.
+         location = fct_reorder(location, AHM, .desc = TRUE),
+          harvest = fct_reorder(harvest, as.numeric(meas_seq))
+  )
+
+ggplot(burnC %>%
+         mutate(treatment = gsub(" \\(burn\\)", "", treatment, perl = TRUE)) %>%
+         mutate(treatment = fct_relevel(treatment, 
+                                 "clearcut", "seed tree", 
+                                 "30% retention", "60% retention", "control"),
+                c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE)) %>%
+                  filter(treatment == "control"), 
+       aes(x = 1, 
+           y = carbon, 
+           fill = c_pool)) +
+  
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  facet_grid(forest_type ~ harvest) +
+  scale_fill_viridis_d(option = "cividis") +
+  scale_y_continuous(expand = c(0, 0)) +
+  
+  # stripping the radial plot of requisite / messy elements
+  theme_bw() +
+  theme(
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    panel.grid = element_blank(),
+    axis.title = element_blank(),
+    strip.text = element_text(face = "bold", size = 10),
+    legend.position = "right",
+    strip.background = element_rect(fill="white")
+  )
+
+
+
+# 4. Burn Statistics -----------------------------------------------------------
+
+## 4a. canopy ANOVA ----
+
 canopy <- aov(shannon ~ forest_type, data = burn_canopy_shannon)
 summary(canopy)
 shapiro.test(resid(canopy)) # nope
@@ -357,11 +533,13 @@ kruskal.test(shannon ~ forest_type, data = burn_canopy_shannon)
 FSA::dunnTest(shannon ~ forest_type, data = burn_canopy_shannon)
 TukeyHSD(canopy)
 
-## 3b. total ANOVA
+## 4b. total ANOVA ----
 SBS <- aov(shannon ~ forest_type, data = burn_all_shannon)
 summary(SBS)
 shapiro.test(resid(SBS)) # p = 0.217
 TukeyHSD(SBS)
+
+TukeyHSD(aov(carbon ~ forest_type, data = burnC))
 
 # Remove all burn objects from the environment.
 rm(list = ls(pattern = "burn"))

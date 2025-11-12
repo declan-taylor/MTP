@@ -3,7 +3,7 @@
 # 1. data prep -----------------------------------------------------------------
 
 can_ret <- shannon%>%
-  mutate(treatment_ratio = canopy/(retention*100))
+  mutate(treatment_ratio = canopy/(retention*100)) 
 
 can_time <- group_calcs %>%
   ungroup() %>%
@@ -290,4 +290,19 @@ plot_model(bryoid.shannon.canopy,
 
 
 
+# 4. Canopy-retention Fall 2025 ------------------------------------------------
+
+ggplot(data = C,
+       aes(retention, canopy,
+           colour = retention)) +
+  geom_point(position = "jitter",
+             alpha = 0.4) +
+  theme_bw() +
+  theme(panel.grid = element_blank()) +
+  stat_summary(fun = mean,
+               geom = "point",
+               shape=8,
+               size = 3,
+               alpha = 1) +
+  facet_wrap(~ meas_seq)
 

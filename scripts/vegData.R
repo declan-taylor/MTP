@@ -225,7 +225,7 @@ shannon <- group_calcs %>%
             by = c("location", "treatment", "NFI_id")) %>%
   # Add a canopy percent cover value in place of the treatment value.
   left_join(veg %>%
-              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              filter(EC_id == "A") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
               reframe(canopy = sum(ec_spp_pct),
                       .by = c(NFI_id, meas_seq)), # Creating canopy dataframe with join keys.
             by = c("NFI_id", "meas_seq")) %>%
@@ -257,7 +257,7 @@ richness <- group_calcs %>%
             by = c("location", "treatment", "NFI_id")) %>%
   # Add a canopy percent cover value in place of the treatment value.
   left_join(veg %>%
-              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              filter(EC_id == "A") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
               reframe(canopy = sum(ec_spp_pct),
                       .by = c(NFI_id, meas_seq)),
             by = c("NFI_id", "meas_seq")) %>%
@@ -280,7 +280,7 @@ veg_long <- group_calcs %>%
             by = c("location", "treatment", "NFI_id", "vegGroup")) %>%
   # Create canopy column  
   left_join(veg %>%
-              filter(EC_id == "A" | EC_id == "B1") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
+              filter(EC_id == "A") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
               reframe(canopy = sum(ec_spp_pct),
                       .by = c(NFI_id, meas_seq)),
             by = c("NFI_id", "meas_seq")) %>%

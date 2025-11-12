@@ -1,4 +1,7 @@
-# source("./scripts/carbonData.R")
+
+source("./scripts/carbonData.R")
+source("./scripts/vegData.R")
+source("./scripts/vegFigures.R")
 
 # Irregularities  --------------------------------------------------------------
 
@@ -11,52 +14,55 @@ unique(carbon$meas_seq)
 
 ## 1.1 Investigate AF replicate 3 ----------------------------------------------
 
-View(filter(carbon,
-       location == "AF", rep == 3, meas_seq == 2))
+filter(carbon,
+       location == "AF", rep == 3, meas_seq == 2)
 
-### Confirming that 'pre' was called 3-yr post accidentaly and is distinct from the real 3-yr post data.
+### Confirming that 'pre' was called 3-yr post incidentally and is distinct from the real 3-yr post data.
 
 ## 1.2 Look at which plots have how much data ----------------------------------
 
+carbon %>%
+  select(-c("soil_min_75", "soil_min_100")) %>%
+  filter(if_any(everything(), ~ is.na(.)))
+
 View(carbon %>%
-       select(-c("soil_min_15", "soil_min_35", "soil_min_55", "soil_min_75", "soil_min_100")) %>%
-       filter(if_any(everything(), ~ is.na(.)),
-              location != "AF")
-     )
+       select(-c(soil_min_15,soil_min_35,soil_min_55,soil_min_75, soil_min_100)) %>%
+       filter(if_any(everything(), ~ is.na(.))))
 
-write_csv(
+#write_csv(
   carbon %>%
-    select(-c("soil_min_15", "soil_min_35", "soil_min_55", "soil_min_75", "soil_min_100")) %>%
-    filter(if_any(everything(), ~ is.na(.))),
-  "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon/missing_C_data.csv"
-  )
+    #select(-c("soil_min_15", "soil_min_35", "soil_min_55", "soil_min_75", "soil_min_100")) %>%
+    filter(if_any(everything(), ~ is.na(.)))#,
+ # "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon/missing_C_data.csv"
+ # )
+  # Everything is looking pretty good <- matches veg data!
 
 
-##### SOOME OF PETER HOPE IS MISSING 3 YEAR DATA
+##### SOOME OF PETER HOPE IS MISSING 3 YEAR DATA ====
 
 unique(filter(carbon, location == "PH")$meas_seq) # not all
 
 ### 1.2.1 Missing data overview ----
 
-ggplot(carbon %>%
-         mutate(treatment = fct_relevel(treatment, 
-                                        "clearcut", "seed tree", "30% retention", "60% retention", "control")) %>%
-         summarise(.by = c(location, treatment, NFI_id, meas_seq)), # Redundant step bc only 1 line of data per NFI_id/meas_seq instance here.
-       aes(treatment, NFI_id))+
-  geom_col(colour = "black",
-           fill = "lightgrey") +
-  facet_grid(meas_seq ~ location,
-             #labeller doesnt work.
-             labeller = labeller(c('1'='1yr post', '2'='3yr post'))) + 
-  labs(y = "No. NFI plots",
-       x = "Treatment")+
-  theme(
-    axis.text.x = element_text(angle = 75,
-                               hjust = 1),
-    axis.text.y = element_blank(),
-    panel.grid = element_blank()
-  )
+plot_grid <- 
+    ggplot(carbon %>%
+             mutate(treatment = fct_relevel(treatment, 
+                                            "clearcut", "seed tree", "30% retention", "60% retention", "control")) %>%
+             summarise(.by = c(location, treatment, NFI_id, meas_seq)), # Redundant step bc only 1 line of data per NFI_id/meas_seq instance here.
+           aes(treatment, NFI_id))+
+      geom_col(colour = "black",
+               fill = "lightgrey") +
+      facet_grid(meas_seq ~ location) + 
+      labs(y = "No. NFI plots",
+           x = "Treatment")+
+      theme(
+        axis.text.x = element_text(angle = 75,
+                                   hjust = 1),
+        axis.text.y = element_blank(),
+        panel.grid = element_blank()
+      )
 
+### 1.2.2 Mineral soil ----
 
 
 ## 1.3 NFI 2508005, 2507004, 2507005 site discrepancies ------------------------
@@ -64,23 +70,148 @@ ggplot(carbon %>%
 carbon %>%
   filter(NFI_id == 2508005) # All are called as they should be.
 
-## 1.4 Burn --------------------------------------------------------------------
+## 1.4 NFI / treatment discrepancies  ------------------------------------------
 
 unq_plts <- veg %>%
   summarise(NFI = n_distinct(NFI_id),
             .by = c("location", "meas_seq", "treatment")) 
-#
-#  left_join(select(carbon, c("location", "meas_seq", "treatment", "NFI_id")), 
-#                   by = c("location", "meas_seq", "treatment"))
+
+#' I need to develop some code to hunt out when an NFI plot is associated with 
+#' more than one treatment.
+#' - [ ] Run the code on the veg data too?
+
+carbon %>%
+  select(location, treatment, rep, NFI_id, harvest) %>%
+  group_by(NFI_id) %>%
+  summarise(
+    n_treatment = n_distinct(treatment),
+    n_replicate = n_distinct(rep),
+    n_location = n_distinct(location)
+  ) %>%
+  filter(n_treatment > 1 | n_replicate > 1 | n_location > 1)
+
+#' NFI 2508009 and NFI 2508010 are both doubled up. The culprits!
+#' Veg data is all good.
+ 
+veg %>%
+  filter(NFI_id == 2508009 | NFI_id == 2508010)
+
+
+
+
+
+## 1.5 MAJOR treatment/NFI misalignment  ------------------------------------------
+
+### 1.5.1 PH live_tree bar graph ----
+
+# Have a look at how the amount of live_trees does crazy shit in some of the plots.
+write_csv(
+  
+  groupedC %>%
+            filter(location == "PH") %>% 
+            arrange(NFI_id, treatment, meas_seq) %>%
+            mutate(year = as.factor(harvest)) %>%
+            select(location, treatment, rep, NFI_id, year, AHM, live_trees) %>%
+            pivot_wider(names_from = year,
+                        names_prefix = "live_tree ",
+                        values_from = live_trees)
+  
+  ,
+          "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon/PH_C_data.csv")
+
+#' A point for live_tree at each year, with a line connecting them, this will 
+#' show how most follow linear trends and a couple bounce around.
+#' 
+ggplot(data = figC %>% filter(location == "PH") %>% arrange(NFI_id, treatment, meas_seq),
+       aes(x = meas_seq,
+           y = live_trees,
+           colour = treatment))+
+  geom_point()+
+  geom_line(aes(group = NFI_id)) +
+  scale_colour_viridis_d(option = "cividis") +
+  theme_bw()
+
+#' I want to make a spreadsheet to compare what NFIs are called for a given treatment 
+#' in the veg, carbon, and climateNFI dataframes, across each mesurement year, to see 
+#' if it's all the same. Interestingly while PH is wrong, it's conserved across years.
+left_join(
+  select(veg, location, treatment, NFI_id),
+  select(C, location, treatment, rep, NFI_id),
+  by = c("location", "NFI_id"))
+
+
+
+### 1.5.2 Other plots dataframe
+#' Filter for sites where the live_tree carbon jumps erratically.
+
+nfi_align <- groupedC %>%
+  arrange(NFI_id, treatment, meas_seq) %>%
+  mutate(harvest = fct_reorder(harvest, as.numeric(meas_seq)),
+         year = as.factor(harvest)) %>%
+  select(location, treatment, rep, NFI_id, year, AHM, live_trees) 
+  
+  # For export one can see the years side-by-side:
+  #pivot_wider(names_from = year,
+  #            names_prefix = "live_tree ",
+  #            values_from = live_trees)
+
+ggplot(data = nfi_align,
+       aes(x = year,
+           y = live_trees,
+           colour = treatment))+
+  geom_point()+
+  geom_line(aes(group = NFI_id)) +
+  scale_colour_viridis_d(option = "cividis") +
+  theme_bw() +
+  facet_grid(rep ~ location)
 
 # 2. Exploratory figures -------------------------------------------------------
 
-#' These figures require the groupedC dataframe from `carbonData.R`.
+## 2.1 Create aggregated long data. ----
+#' These figures require a long figC dataframe.
 
-## 2.1 Carbon against location ----
+
+figC <- carbon %>%
+  
+  # Add a relevel for the treatments and the locations
+  mutate(treatment = fct_relevel(treatment,
+                                 "clearcut", "seed tree", "30% retention", 
+                                 "60% retention", "control")) %>%
+  # Add AHM
+  left_join(climateNFI %>%
+              select(c("NFI_id", "AHM")),
+            by = "NFI_id") %>%
+  
+  # Sum the reservoirs
+  summarise(AHM = mean(AHM),
+            roots = mean(liveRoot_lrg + liveRoot_sm + stumpRoot),
+            soil_min = mean(soil_min_15 + soil_min_35 + soil_min_55),
+            ff = mean(ff),
+            debris = mean(cwd + swd + fwd),
+            understory = mean(bryoid + herb + shrub_lrg + shrub_sm),
+            live_trees = mean(liveTree_lrg + liveTree_sm),
+            dead_trees = mean(stump + deadTree_sm + deadTree_lrg),
+            .by = c("location", "treatment", "harvest", "meas_seq")) %>%
+  pivot_longer(cols = roots:dead_trees,   # all your carbon columns
+               names_to = "c_pool",
+               values_to = "carbon") %>%
+  
+  # Assign indices to the carbon pools
+  mutate(pool_pos = c("soil_min" = 1,
+                      "ff" = 2,
+                      "roots" = 3,
+                      "debris" = 4,
+                      "understory" = 5,
+                      "live_trees" = 6,
+                      "dead_trees" = 7)[c_pool],
+         # Reorder the locations by aridity.
+         location = fct_reorder(location, AHM, .desc = TRUE))
+
+
+## 2.2 Carbon against location ----
 
 c_v_loc <- 
-    ggplot(groupedC %>%
+    ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
                     harvest = fct_reorder(harvest, meas_seq)) %>%
@@ -105,7 +236,7 @@ c_v_loc <-
 
 ## 2.2 Carbon against treatment by location ----
     
-    ggplot(groupedC %>%
+    ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
                     harvest = fct_reorder(harvest, meas_seq)),
@@ -127,7 +258,7 @@ c_v_loc <-
 ## 2.2 Carbon against treatment ----
 
 c_v_treat <- 
-    ggplot(groupedC %>%
+    ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
                     harvest = fct_reorder(harvest, meas_seq)) %>%
@@ -174,11 +305,10 @@ rm_fct_labs = theme(strip.text = element_blank())
 
 
 # 4. Pie graphs ---------------------------------------------------------------
-
 ## 4.1 treatment pie ----
 
 treatment_pie <- 
-    ggplot(groupedC %>%
+    ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
                     harvest = fct_reorder(harvest, meas_seq)) %>%
@@ -202,29 +332,29 @@ treatment_pie <-
       scale_y_continuous(expand = c(0, 0))
 
 ## 4.1 location by treatment pie ----
-
-  ggplot(groupedC %>%
-           # Order sites by AHM
-           mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                  harvest = fct_reorder(harvest, meas_seq)) %>%
-           summarise(carbon = mean(carbon),
-                     AHM = mean(AHM),
-                     .by = c(location, treatment, harvest, meas_seq, c_pool, pool_pos)) %>%
-           filter(meas_seq == 0),
-         aes(x = 1, y = carbon, fill = c_pool)) +
-  geom_bar(stat = "identity", width = 1, color = "white") +
-  coord_polar(theta = "y") +
-  facet_grid(location ~ treatment) +
-  scale_fill_viridis_d(option = "cividis") +
-  labs(fill = "Pre-harvest<br>carbon pool<br><span style='font-size:9pt;'>100% is the maximum<br>mean-aggregate carbon<br>recorded in a plot<br>at Malcom Knapp</span>") +
-  theme_classic()+
-  theme(
-    strip.text = element_text(face = "bold", size = 10),
-    axis.title=element_blank(),
-    axis.text=element_blank(),
-    axis.ticks=element_blank(),
-    legend.title = ggtext::element_markdown(),
-    legend.position = "right"
-  ) +
-  scale_y_continuous(expand = c(0, 0))
+loc_treat_pie <- 
+    ggplot(figC %>%
+             # Order sites by AHM
+             mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
+                    harvest = fct_reorder(harvest, meas_seq)) %>%
+             summarise(carbon = mean(carbon),
+                       AHM = mean(AHM),
+                       .by = c(location, treatment, harvest, meas_seq, c_pool, pool_pos)) %>%
+             filter(meas_seq == 0),
+           aes(x = 1, y = carbon, fill = c_pool)) +
+    geom_bar(stat = "identity", width = 1, color = "white") +
+    coord_polar(theta = "y") +
+    facet_grid(location ~ treatment) +
+    scale_fill_viridis_d(option = "cividis") +
+    labs(fill = "Pre-harvest<br>carbon pool<br><span style='font-size:9pt;'>100% is the maximum<br>mean-aggregate carbon<br>recorded in a plot<br>at Malcom Knapp</span>") +
+    theme_classic()+
+    theme(
+      strip.text = element_text(face = "bold", size = 10),
+      axis.title=element_blank(),
+      axis.text=element_blank(),
+      axis.ticks=element_blank(),
+      legend.title = ggtext::element_markdown(),
+      legend.position = "right"
+    ) +
+    scale_y_continuous(expand = c(0, 0))
 
