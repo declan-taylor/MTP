@@ -95,11 +95,10 @@ Diagnostics from `DHARMa` and `performance` packages were used to validate model
 GLMMs themselves are uncontroversial, however in using them to analyzing these data, we necessarily touch on controversial statistical issues such as the validity of stepwise regression [@burnhamFormalInferenceMore2002; @whittinghamWhyWeStill2006; @silkPerilsPitfallsMixedeffects2020], model averaging [@cadeModelAveragingMuddled2015; @harrisonBriefIntroductionMixed2018], and data driven model selection such as dredging, overfitting, and p-hacking.
 In building my models, I followed a pragmatic information criterion model selection workflow that respects the *a priori* knowledge and hypotheses that informed the initial model design.
 From the global model defined above, I used `MuMIn::dredge` to assess nested candidate models [@bartonMuMInMultimodelInference2024].
-Following [@barrRandomEffectsStructure2013; @bolkerGeneralizedLinearMixed2009], model reduction was done only when likelihood ratio tests and information criteria indicated that removing an interaction term and/or predictor variable improved the model fit, and the variable was not required by the experimental design.
+Following [@barrRandomEffectsStructure2013; @bolkerGeneralizedLinearMixed2009], model reduction was done only when likelihood ratio tests **and (REALLY, AND?)** information criteria indicated that removing an interaction term and/or predictor variable improved the model fit, and the variable was not required by the experimental design. Candidate predictor variables were not required to be significant to be retained {REQUIRES CITATION}.
 To this end, aridity and retention were never considered for removal.
 
 I refit the final models with restricted ML estimation and tested model significance using likelihood ratio tests.
-Candidate predictor variables were not required to be significant to be retained.
 Significance of fixed effects was examined using a type II Wald χ2 test.
 Table \@ref(tab:model-summary-table) displays final models, error distributions and link functions, and retained predictors and their significance.
 
@@ -181,7 +180,7 @@ The second measurement saw significant richness and diversity gains (p \< 0.001)
 Similarly, sites with higher pre-harvest diversity retained that advantage in almost all models, significant in the total Shannon (β = 0.43, p \< 0.001), tree (β = 0.61, p = 0.015), shrub (β = 0.31, p \< 0.001) and herb diversity models (β = 0.50, p \< 0.001), but non‐significant for bryoid diversity.
 Pre-harvest richness was a significant positive predictor across all vegetation groups.
 
-Of the two hypothesis-testing predictors, the retention treatments exert the strongest positive control on the diversity and richness of bryoids.
+Retention treatments exert a stronger positive control on the diversity and richness of bryoids than aridity.
 Shrub and overall community responses tend to peak at moderate retention levels, and tree responses had the highest model means and coefficients in low retention treatments.
 Herbs were the least effected.
 Aridity alone does not alter H or richness appreciably, with the only significant effects occurring on shrub communities.
