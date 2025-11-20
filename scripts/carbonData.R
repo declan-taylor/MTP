@@ -6,6 +6,9 @@ library(here)
 # Climate and NFI
 source("./scripts/joining_aridity.R")
 
+# vegData
+source("./scripts/vegData.R")
+
 # Carbon
 carbon <- read_csv("./data/carbon/carbon.csv") %>%
   mutate(

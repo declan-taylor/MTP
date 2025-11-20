@@ -234,7 +234,7 @@ c_v_loc <-
       ) + 
       facet_grid(~ harvest)
 
-## 2.2 Carbon against treatment by location ----
+## 2.3 Carbon against treatment by location ----
     
     ggplot(figC %>%
              # Order sites by AHM
@@ -255,7 +255,7 @@ c_v_loc <-
       ) + 
       facet_grid(location ~ harvest)
 
-## 2.2 Carbon against treatment ----
+## 2.4 Carbon against treatment ----
 
 c_v_treat <- 
     ggplot(figC %>%
@@ -358,3 +358,100 @@ loc_treat_pie <-
     ) +
     scale_y_continuous(expand = c(0, 0))
 
+
+
+
+# 5. New Nov 2025 data from Jean -----------------------------------------------
+
+#' line-by-line comparison with the previous data to see what has been fixed 
+#' with the PH realignment.
+#' 
+#' 
+## 5.1 carbonNov12 ------
+
+carbonNov12 <- read_csv("/Users/declantaylor/Documents/Work/MotherTree/JeanData/carbonNov12.csv") %>%
+  mutate(
+    year = case_when(
+      # Give the meas_seq more descriptive names, and set a coresponding index.
+      meas_seq == "pre" ~ "pre-logging",
+      meas_seq == 1 ~ "1yr post",
+      meas_seq == 3 ~ "3yr post",
+      .default = str_to_lower(meas_seq)),
+    meas_seq = as.factor(
+      c("pre-logging" = 0,
+        "1yr post" = 1,
+        "3yr post" = 2)[year])) %>%
+  
+filter(
+  !grepl("burn", treatment),
+  !(meas_seq == 1 & treatment == "control"),
+  !(location == "RF" & rep == 4)) %>%
+  select(-c(soil_min_75, soil_min_100)) %>%
+  mutate(
+    soil_min_35 = case_when(meas_seq == 1 ~ NA, .default = soil_min_35),
+    soil_min_55 = case_when(meas_seq == 1 ~ NA, .default = soil_min_55)
+  ) %>%
+
+mutate(
+  # Set the appropriate columns as factors
+  location = factor(location),
+  treatment = factor(treatment, levels = c("clearcut", "seed tree", "30% retention", "60% retention", "control")),
+  rep = factor(rep),
+  meas_seq = as.factor(meas_seq),
+  # Set the appropriate as numeric
+  soil_min_15 = as.numeric(soil_min_15),
+  soil_min_55 = as.numeric(soil_min_55),
+  ff = as.numeric(ff)
+) %>%
+  
+  left_join(climateNFI %>%
+              select(c("NFI_id", "AHM")),
+            by = "NFI_id") %>%
+  mutate(
+    # Add a relevel for the treatments and locations
+    location = fct_reorder(location, AHM, .desc = TRUE),
+    treatment = fct_relevel(treatment,
+                            "clearcut", "seed tree", "30% retention", 
+                            "60% retention", "control"),
+    year = as.factor(fct_reorder(year, as.numeric(meas_seq))))
+
+
+## 5.2 grouped data carbonNov12 -------
+
+groupedC.Nov12 <- carbonNov12 %>%
+
+  # Sum the reservoirs
+  summarise(AHM = mean(AHM),
+            roots = mean(sum(liveRoot_lrg, liveRoot_sm, stumpRoot, na.rm = TRUE)),
+            soil_min = mean(sum(soil_min_15, soil_min_35, soil_min_55, na.rm = TRUE)),
+            ff = mean(ff, na.rm = TRUE),
+            debris = mean(sum(cwd, swd, fwd, na.rm = TRUE)),
+            understory = mean(sum(bryoid, herb, shrub_lrg, shrub_sm, na.rm = TRUE)),
+            live_trees = mean(sum(liveTree_lrg, liveTree_sm, na.rm = TRUE)),
+            dead_trees = mean(sum(stump, deadTree_sm, deadTree_lrg, na.rm = TRUE)),
+            .by = c("location", "treatment", "rep", "NFI_id", "year", "meas_seq")) 
+
+
+# For export one can see the years side-by-side:
+#pivot_wider(names_from = year,
+#            names_prefix = "live_tree ",
+#            values_from = live_trees)
+
+
+
+## 5.3 overview live_tree figure
+ggplot(data = groupedC.Nov12,
+       aes(x = year,
+           y = dead_trees,
+           colour = treatment))+
+  geom_point()+
+  geom_line(aes(group = NFI_id)) +
+  scale_colour_viridis_d(option = "cividis") +
+  theme_bw() +
+  facet_grid(rep ~ location)
+
+
+
+
+
+waldo::compare(carbon, carbonNov12)
