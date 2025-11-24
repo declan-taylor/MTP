@@ -124,9 +124,13 @@ veg <- bind_rows(veg2017_2021
     # Remove all year-1 controls because it's only 3 sites.
     !(meas_seq == 1 & treatment == "control"),
     
-    # Remove RF replicate 4 (done by NFI_id because replicate values aren't 
-    # added until later.)
-    !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020))) %>%
+    # Remove RF replicate 4
+    !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020)),
+    
+    # TB year-3 there is no A-layer; trees should be removed so B1 doesn't 
+    # represent tree pct cov. And RF#2505011.
+    !(meas_seq == 2 & location == "TB" & vegGroup == "TREE"),
+    !(meas_seq == 2 & NFI_id == "2505011" & vegGroup == "TREE")) %>%
   
   mutate(location = as.factor(location),
          treatment = as.factor(treatment),

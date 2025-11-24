@@ -1,6 +1,7 @@
 #' Applying the technique of following a particular variable in one group 
 #' through time at every plot, as we did to determine what was wrong at PH.
 
+# 1. Create dataframe ----
 groupedVeg.Nov12 <- veg %>%
   
   left_join(climateNFI %>%
@@ -40,8 +41,10 @@ groupedVeg.Nov12 <- veg %>%
 
 
 
-## 5.3 overview live_tree figure
-ggplot(data = groupedVeg.Nov12 %>% filter(vegGroup == "SHRUB"),
+# 2. Investigations ----
+
+## 2.1 Main ggplot ----
+ggplot(data = groupedVeg.Nov12 %>% filter(vegGroup == "HERB"),
        aes(x = meas_seq,
            y = spp_pct,
            colour = treatment))+
@@ -51,6 +54,7 @@ ggplot(data = groupedVeg.Nov12 %>% filter(vegGroup == "SHRUB"),
   theme_bw() +
   facet_grid(rep ~ location)
 
+## 2.2 Missing A-layer ----
 
 #' Something I'm seeing at this point is that TB is missing A layer data some 
 #' times. Is there other missing data thru a whole layer?
@@ -66,6 +70,7 @@ file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/veg/spring20
 
 
 
+## 2.3 Crown loss in controls ----
 
 #' Also interesing that most of the controls loose significant percent cover 
 #' in the trees over time.
@@ -86,6 +91,8 @@ groupedVeg.Nov12 %>%
 
 file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/veg/spring2025_stuff/crown_loss.csv")
 
+## 2.4 Crown loss ggplot ---------------------------------------------------------------
+
 ggplot(data = groupedVeg.Nov12 %>%
          filter(treatment == "control", vegGroup != "GERMINANT"),
        aes(x = meas_seq,
@@ -99,3 +106,103 @@ ggplot(data = groupedVeg.Nov12 %>%
        y = "percent cover of trees (control plots only)") +
   scale_x_discrete(breaks = c("0", "2"), labels = c("pre-logging", "3y-post-logging"))+
   theme_bw()
+
+
+
+# 3. Oddities ------------------------------------------------------------------
+
+#' Cover >100% for bryoids, herbs, or shrubs is unusual but possible, >5% cover 
+#' of bryoids after clearcutting (yr 1 or yr 3) is suspicious.
+
+groupedVeg.Nov12 %>%
+  filter(vegGroup == "BRYOID", spp_pct > 5, treatment == "clearcut", meas_seq != 0)
+
+#' Shannon’s diversity index >3.0 for bryoids, herbs or shrubs in any year may be an error
+
+group_calcs %>%
+  filter(shannon >= 3,
+         vegGroup != "TREE")
+
+#' Smaller Shannon’s value for Total than any of the individual plant groups.
+#' Declan doesn't understand why this is a problem.
+
+write_csv(
+  group_calcs %>%
+    ungroup() %>%
+    # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+    bind_rows(total_calcs%>%
+                mutate(vegGroup = "TOTAL")) %>%
+    pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq"),
+                names_from = vegGroup,
+                #names_prefix = "shannon",
+                values_from = shannon) %>%
+    select(-c(GERMINANT)) %>%
+    filter(BRYOID > TOTAL |
+             HERB > TOTAL |
+             SHRUB > TOTAL |
+             TREE > TOTAL),
+  
+  file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/shannon.csv")
+
+
+#' Total richness needs to be the sum of bryoid, herb, shrub, and tree richness 
+#' for a given location and year.
+
+group_calcs %>%
+  ungroup() %>%
+  # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+  bind_rows(total_calcs%>%
+              mutate(vegGroup = "TOTAL")) %>%
+  pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq"),
+              names_from = vegGroup,
+              #names_prefix = "shannon",
+              values_from = richness) %>%
+  #select(-c(GERMINANT)) %>%
+  filter(TOTAL < (BRYOID+HERB+SHRUB+TREE)) 
+
+#' This does appear to be an error: 2501006, 2501015, 2505010, 2509004.
+
+double_tagged_veg <- veg %>%
+  filter(vegGroup != "GERMINANT") %>%
+  reframe(ec_spp_pct = sum(ec_spp_pct),
+          .by = c(location, treatment, NFI_id, meas_seq, vegGroup, spp)) %>%
+  group_by(spp) %>%
+  summarise(n_groups = n_distinct(vegGroup), .groups = "drop") %>%
+  filter(n_groups > 1)
+
+#' All appearing in 2 veg groups:
+#' "ABIE GRA"     "CAMP ROT"     "JUNI SCO"     "LARI OCC"     "LYCO ANN"     
+#' "ORTH SEC"     "PICE ENG GLA" "PINU CON LAT" "PSEU MEN GLA" "PSEU MEN MEN" 
+#' "PTIL CRI"     "RUBU URS"     "SANG CAN"     "TORT RUR"     "VACC CAE"     
+#' "VACC SCO"
+#' Redoing in a cleaner way:
+
+#write_csv(
+  veg %>%
+    summarise(veg_groups = paste(unique(vegGroup), collapse = ", "),
+              n_groups = n_distinct(vegGroup),
+              .by = c("location", "NFI_id", "spp")) %>%
+    filter(n_groups > 1) %>%
+    select(-c(n_groups))
+  
+#  , file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/multiple_vegGroups.csv"
+#)
+
+#' Looking for a change of > 50% in any group in the controls
+#' 
+write_csv(  
+  groupedVeg.Nov12 %>%
+    filter(vegGroup != "GERMINANT", treatment == "control") %>%
+    pivot_wider(names_from = meas_seq,
+                names_prefix = "pctCov_",
+                values_from = spp_pct) %>%
+    mutate(ratio = 1 - pmin(pctCov_0, pctCov_2) / pmax(pctCov_0, pctCov_2)) %>%
+    filter(ratio > 0.5),
+  
+  file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/vegControls.csv"
+)
+    #pivot_wider(names_from = vegGroup, values_from = c(pctCov_0, pctCov_2, ratio)) %>%
+    #filter(ratio_SHRUB >= 0.5 |
+    #         ratio_HERB >= 0.5 |
+    #         ratio_BRYOID >= 0.5 |
+    #         ratio_TREE >= 0.5)

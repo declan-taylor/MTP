@@ -435,6 +435,24 @@ View(
     arrange(c_pool, meas_seq, carbon, .desc = FALSE))
   
 
+### 2e.2 AF Control Data for Jean ----
+write_csv(
+burnC %>%
+  filter(treatment == "control (burn)" | treatment == "control") %>%
+  # Add a total carbon pool measurement
+  left_join(burnC %>% 
+              filter(treatment == "control (burn)" | treatment == "control") %>%
+              summarise(totalC = sum(carbon),
+                                .by = c(forest_type, year))) %>%
+  select(forest_type, AHM, treatment, year, c_pool, carbon, totalC) %>%
+  arrange(forest_type, year, c_pool, carbon, totalC, .desc = FALSE),
+file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/AF_controls.csv")
+
+write_csv(
+  filter(carbon, location == "AF", (treatment == "control (burn)" | treatment == "control")),
+  file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/AF_controls_original.csv"
+)
+
 # 3. Carbon burn figures -------------------------------------------------------
 
 #' Requires figC from `carbonExplore.R`, but ensure the parent data is dropping 
@@ -487,7 +505,7 @@ burnC <- carbon %>%
          
   # Reorder the locations by aridity.
          location = fct_reorder(location, AHM, .desc = TRUE),
-          harvest = fct_reorder(harvest, as.numeric(meas_seq))
+          year = fct_reorder(harvest, as.numeric(meas_seq))
   )
 
 ggplot(burnC %>%

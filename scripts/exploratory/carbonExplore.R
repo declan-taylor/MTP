@@ -369,7 +369,7 @@ loc_treat_pie <-
 #' 
 ## 5.1 carbonNov12 ------
 
-carbonNov12 <- read_csv("/Users/declantaylor/Documents/Work/MotherTree/JeanData/carbonNov12.csv") %>%
+carbonNov12 <- read_csv("/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/data/carbon/carbonNov12.csv") %>%
   mutate(
     year = case_when(
       # Give the meas_seq more descriptive names, and set a coresponding index.
@@ -440,9 +440,9 @@ groupedC.Nov12 <- carbonNov12 %>%
 
 
 ## 5.3 overview live_tree figure
-ggplot(data = groupedC.Nov12,
+ggplot(data = carbonNov12,
        aes(x = year,
-           y = dead_trees,
+           y = ff,
            colour = treatment))+
   geom_point()+
   geom_line(aes(group = NFI_id)) +
@@ -452,6 +452,47 @@ ggplot(data = groupedC.Nov12,
 
 
 
-
-
 waldo::compare(carbon, carbonNov12)
+
+
+carbonNov12 %>% 
+  filter((location == "PH" | location == "VEN"),
+         ff >= 50) %>% 
+  select(c(location, treatment, rep, NFI_id, meas_seq, ff))
+
+
+## 5.3 Year-to-year changes in C data -----
+# Large increases in ff (>30%) from pre-tmt to yr 1 in any treatment.
+
+write_csv(
+  
+  carbonNov12 %>% 
+    select(c(location, treatment, rep, NFI_id, meas_seq, ff)) %>%
+    pivot_wider(names_from = meas_seq, 
+                names_prefix = "ff_",
+                values_from = ff) %>%
+    mutate(ff02 = 1 - pmin(ff_0, ff_2) / pmax(ff_0, ff_2),
+           ff01 = 1 - pmin(ff_0, ff_1) / pmax(ff_0, ff_1),
+           ff12 = 1 - pmin(ff_1, ff_2) / pmax(ff_1, ff_2)) %>%
+    filter(#treatment == "control",
+      (ff02 >= 0.3 | ff01 >= 0.3 | ff12 >= 0.3)),
+  
+  file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/ff.csv"
+)
+
+
+# Any large increases or decreases in mineral soil over time (>50%) are possible but suspicious
+
+write_csv(
+  
+  carbonNov12 %>% 
+    summarise(minSoil = sum(soil_min_15, soil_min_35, soil_min_55),
+              .by = c(location, treatment, rep, NFI_id, meas_seq)) %>%
+    pivot_wider(names_from = meas_seq, 
+                names_prefix = "minSoil_",
+                values_from = minSoil) %>%
+    mutate(minSoil02 = 1 - pmin(minSoil_2,minSoil_0) / pmax(minSoil_2,minSoil_0)) %>%
+    filter(minSoil02 >= 0.5),
+  
+  file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/minSoil.csv"
+)
