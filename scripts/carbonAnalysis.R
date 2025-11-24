@@ -1,4 +1,4 @@
-# VEG DATA ANALYSIS -----------------------------------------------------------
+# CARBON DATA ANALYSIS -----------------------------------------------------------
 #' @Description: The code and notes involved in analyzing the carbon data. If 
 #' you haven't already, open the sidebar to navigate this script. It is 
 #' reasonably laid out, but very long.
@@ -55,11 +55,99 @@ explore_variables <- function(data, response_var_as_string, var_list){
 source("./scripts/carbonData.R")
 
 #  ——————————————---------------------------------------------------------------
-# 2. Carbon models  -----------------------------------------------------------
+# 2. Carbon tables  -----------------------------------------------------------
 
-## 2.1 Live Trees  -------------------------------------------------------------
 
-### 2.1.1 visualization ----
+## 2.1 total table ----
+
+totalC_table <- 
+
+# Make the dataframe
+  carbon %>%
+  
+  # sum C reservoirs and average across replicates
+  summarise(C = mean(
+    rowSums(across(liveRoot_lrg:deadTree_sm), na.rm = TRUE)),
+            .by = c(location, treatment,year, meas_seq)) %>%
+  
+  # change names and spread the years to columns
+  mutate(year = gsub(" post", "", year),
+         year = gsub("-logging", "", year)) %>%
+  
+  # wider so years are horizontal
+  pivot_wider(names_from = year,
+              names_glue = "{.value}_{year}",
+              values_from = C,
+              id_cols = c(location, treatment)) %>%
+  mutate(total_change = C_3yr - C_pre,
+         succession = C_3yr - C_1yr,
+         `pre / 3yr_ratio` = C_3yr / C_pre) %>%
+  
+  # Wider again so treatments are beside each other
+  pivot_wider(names_from = treatment,
+              names_glue = "{treatment}_{.value}",
+              values_from = C_pre:`pre / 3yr_ratio`)
+
+# Make the table
+totalC_gt <- totalC_table %>% gt(rowname_col = "location")
+
+# More table formatting: add spanning headers
+totalC_gt <- reduce(
+    c("clearcut", "seed tree", "30% retention", "60% retention", "control"),
+    .init = totalC_gt,
+    .f = function(tbl, trt) {
+      tbl %>%
+        tab_spanner(
+          label   = trt,
+          id = paste0("sp_", trt),
+          columns = starts_with(paste0(trt, "_"))
+        )
+    }
+  ) %>%
+  # Strip the treatment from label names
+  cols_label(.list = setNames(
+    nm = names(totalC_table)[names(totalC_table) != "location"],                  # original names
+    object = names(totalC_table)[names(totalC_table) != "location"] %>%          # cleaned names
+      str_replace("^[^_]+_", "")                                 # remove "<trt>_"
+  )
+  ) %>%
+  # reduce the number of decimal points
+  fmt_number(
+    columns = everything(),
+    decimals = 1)
+
+gtsave(totalC_gt, "totalC_table.html", path = "./tables")
+
+## 2.2 above ground and component tables ----
+
+
+
+## 2.3 below ground and component tables ----
+
+
+#  ——————————————---------------------------------------------------------------
+# 3. Carbon models  -----------------------------------------------------------
+
+## Prep data for models ----
+# Separate the pre-treatment values to their own-columns.
+
+C <- left_join(
+  
+  # Post-logging data
+  filter(groupedC, meas_seq != 0),
+  
+  # Pre-logging data
+  groupedC %>%
+    filter(meas_seq == 0) %>%
+    rename_with(~ paste0("pre_", .x), roots:dead_trees) %>% # Add a "pre-" prefix to each of the response variables
+    select(-c(meas_seq, harvest, canopy)), # Drop redundant ID columns
+  by = c("location", "rep", "treatment", "retention", "NFI_id", "AHM")
+)
+
+
+## 3.1 Live Trees  -------------------------------------------------------------
+
+### 3.1.1 visualization ----
 boxplot(C$live_trees) # 4 highest-C readings are beyond the whiskers; fit within range of what the MK data should be.
 
 hist(C$live_trees, breaks=30) # very zero inflated
@@ -88,7 +176,7 @@ ggplot(aes(x = treatment,
 # If you have categorical predictions, you will get generalized VIFs (GVIFs).
 car::vif(lm(live_trees ~ scale(AHM) * treatment + pre_live_trees, data = C), type = 'predictor') # nothing >= 5.
 
-### 2.1.2 candidate models -----------------------------------------------------
+### 3.1.2 candidate models -----------------------------------------------------
 
 # live trees model. distr: zi-gamma, inv gaussian, tweedie, skew normal, 
 live.trees.ziG <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees + meas_seq + (1|location/rep),
@@ -132,7 +220,7 @@ live.trees.skN <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees +
                           REML = FALSE)
 
 
-### 2.1.3 validation ----
+### 3.1.3 validation ----
 
 check_model(live.trees.twee)
 check_model(total.shannon.2) # worse linearity
@@ -163,7 +251,7 @@ shapiro.test(resid(total.shannon)) # p = 0.1. Residuals are normal
 check_model(total.shannon) 
 
 
-### 2.1.4 model selection ----
+### 3.1.4 model selection ----
 # Models appear heteroscedastic. total.shannon has by far the lowest AIC. 
 compare_performance(total.shannon, total.shannon.2, total.shannon.3, total.shannon.4) # Keep total.shannon or .2.
 
@@ -174,7 +262,7 @@ summary(total.shannon.2) # AHM/treatment interactions are insignificant (p > 0.3
 rm(list = ls(pattern = "total.shannon."))
 
 
-### 2.1.5 final model ----------------------------------------------------------
+### 3.1.5 final model ----------------------------------------------------------
 
 # Using total.shannon as the final model:
 
