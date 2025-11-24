@@ -34,6 +34,7 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   # should be zero, as there is no canopy cover on those plots.
   left_join(veg %>%
               filter(EC_id == "A") %>%
+              mutate(meas_seq = as.numeric(meas_seq)) %>%
               reframe(canopy = sum(ec_spp_pct),
                       .by = c(NFI_id, meas_seq)), # Creating canopy dataframe with join keys.
             by = c("NFI_id", "meas_seq")) %>%
@@ -76,7 +77,7 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   
   # Add AHM values
   left_join(climateNFI %>%
-              select(c("NFI_id", "AHM")),
+              select(c(NFI_id, AHM)),
             by = "NFI_id") %>%
   
   mutate(
@@ -103,5 +104,5 @@ groupedC <- carbon %>%
             understory = sum(bryoid, herb, shrub_lrg, shrub_sm, na.rm = TRUE),
             live_trees = sum(liveTree_lrg, liveTree_sm, na.rm = TRUE),
             dead_trees = sum(stump, deadTree_sm, deadTree_lrg, na.rm = TRUE),
-            .by = c("location", "treatment", "rep", "NFI_id", "year", "meas_seq")) 
+            .by = c(location, treatment, rep, NFI_id, year, meas_seq)) 
   
