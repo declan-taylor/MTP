@@ -88,11 +88,22 @@ veg <- bind_rows(veg2017_2021
          # Set the unknowns to work with the 4-letter genus system. Could make these more general.
          spp = gsub("MOSS UNK", "UNKN MOSS", spp),
          spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
+         
          # Adding var. latifolia to all of the lodgepole pine data, at all sites
          # except Malcolm Knapp (MK).
          spp = case_when(
            location != "MK" ~ gsub("^(PINU CON)$", "\\1 LAT", spp),
-           .default = spp)
+           .default = spp),
+         
+         # Fixing the veg groups where species are assigned more than one.
+         vegGroup = case_when(
+           spp == "LARI OCC" ~ "TREE",
+           spp == "TORT RUR" ~ "BRYOID",
+           spp == "RUBU URS" ~ "SHRUB",
+           spp == "ABIE GRA" ~ "TREE",
+           spp == "VACC SCO" ~ "SHRUB",
+           spp == "SANG CAN" ~ "HERB",
+           .default = vegGroup)
          ) %>%
   mutate(
     # Fix mixed up treatments
@@ -126,6 +137,11 @@ veg <- bind_rows(veg2017_2021
     
     # Remove RF replicate 4
     !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020)),
+    
+    # Remove outlier bryoid from PH 2507003
+    !(meas_seq == 1 & NFI_id == 2507003 & spp == "PLEU SCH" & ec_spp_pct == 85),
+    # Remove outlier shrubs from RF 2505013 AND JP 2503010
+    !(meas_seq == 2 & (NFI_id == 2505013 | NFI_id == 2503010) & vegGroup == "SHRUB"),
     
     # TB year-3 there is no A-layer; trees should be removed so B1 doesn't 
     # represent tree pct cov. And RF#2505011.

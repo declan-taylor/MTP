@@ -54,11 +54,13 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
     #' soil/ff data in year 1. Also dropped in veg.
     !(location == "RF" & rep == 4)) %>%
   
-  #' Remove all soil data below 55cm.
-  select(-c(soil_min_75, soil_min_100)) %>%
+    #' Remove all soil data below 55cm.
+    select(-c(soil_min_75, soil_min_100)) %>%
   
-  #' Remove the soil data below 15cm in year 1 as it's mostly missing.
   mutate(
+    #' Remove the outlier ff from VEN 2509007
+    ff = case_when((NFI_id == 2509007 & meas_seq == 2) ~ NA, .default = ff),
+    #' Remove the soil data below 15cm in year 1 as it's mostly missing.
     soil_min_35 = case_when(meas_seq == 1 ~ NA, .default = soil_min_35),
     soil_min_55 = case_when(meas_seq == 1 ~ NA, .default = soil_min_55)
   ) %>%

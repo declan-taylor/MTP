@@ -44,7 +44,7 @@ groupedVeg.Nov12 <- veg %>%
 # 2. Investigations ----
 
 ## 2.1 Main ggplot ----
-ggplot(data = groupedVeg.Nov12 %>% filter(vegGroup == "HERB"),
+ggplot(data = groupedVeg.Nov12 %>% filter(vegGroup == "BRYOID"),
        aes(x = meas_seq,
            y = spp_pct,
            colour = treatment))+
@@ -179,6 +179,7 @@ double_tagged_veg <- veg %>%
 
 #write_csv(
   veg %>%
+    filter(!grepl("GERMINANT", veg$vegGroup)) %>%
     summarise(veg_groups = paste(unique(vegGroup), collapse = ", "),
               n_groups = n_distinct(vegGroup),
               .by = c("location", "NFI_id", "spp")) %>%
