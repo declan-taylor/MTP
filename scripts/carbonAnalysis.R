@@ -179,7 +179,7 @@ belowComp_table <-
   ) %>%
   modCompTable()
 
-gtsave(aboveComp_table, "aboveground_components_table.html", path = "./tables")
+gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
 #  ——————————————---------------------------------------------------------------
 # 3. Carbon models  -----------------------------------------------------------
 
