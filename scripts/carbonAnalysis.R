@@ -183,7 +183,7 @@ gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
 #  ——————————————---------------------------------------------------------------
 # 3. Carbon models  -----------------------------------------------------------
 
-## Prep data for models ----
+### Prep data for models ----
 # Separate the pre-treatment values to their own-columns.
 
 C <- left_join(
@@ -195,10 +195,19 @@ C <- left_join(
   groupedC %>%
     filter(meas_seq == 0) %>%
     rename_with(~ paste0("pre_", .x), roots:dead_trees) %>% # Add a "pre-" prefix to each of the response variables
-    select(-c(meas_seq, harvest, canopy)), # Drop redundant ID columns
+    select(-c(meas_seq, year, canopy)), # Drop redundant ID columns
   by = c("location", "rep", "treatment", "retention", "NFI_id", "AHM")
 )
 
+# Candidate reduced models  ----------------------------------------------------
+
+#' Full model is Y ∼ A + B + A × B + C + D where A = AHM, B = harvest method or percent crown closure, 
+#' A × B = an interaction between individual effects of treatment and aridity, 
+#' C = time since harvest, and D = pre-harvest response measurement.
+#' 
+#' Not considering A or be for removal, but A x B, C, and/or D are all candidates.
+
+update(model  ~ . - scale(AHM):treatment)
 
 ## 3.1 Live Trees  -------------------------------------------------------------
 
@@ -210,7 +219,7 @@ ggplot(C, aes(x = live_trees)) +
   geom_density() + 
   theme_classic() # response variable is slightly left skewed & bimodal
 shapiro.test(C$live_trees) # p = 2.3e-15
-summary(C$live_trees) # mean = 41.4
+summary(C$live_trees) # mean = 41.8
 qqnorm(C$live_trees)
 qqline(C$live_trees) # Totally whack.
 
@@ -218,7 +227,7 @@ explore_variables(C, "live_trees", c("AHM","canopy", "retention", "pre_live_tree
 # Appears to correlate positively with canopy cover, negatively with AHM, positivley with retention.
 # Raises some flags about outliers in dead trees and roots.
 
-ggplot(aes(x = treatment,
+ggplot(aes(x = AHM,
            y = live_trees,
            colour = meas_seq,
            group = meas_seq),
@@ -244,36 +253,24 @@ live.trees.ziG <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees +
 rm(live.trees.ziG)
 
 
-live.trees.twee <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees + meas_seq + (1|location/rep),
+live.trees.twee <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + meas_seq + (1|location/rep),
                            data = C,
                            family = tweedie(),
-                           ziformula = ~ AHM,
-                           REML = FALSE,
-                           na.action = "na.fail")
+                           REML = FALSE)
+
+live.trees.lmer <- lme4::lmer(log(live_trees + 1) ~ scale(AHM) * treatment + scale(pre_live_trees) + meas_seq + (1 | location/rep), data = C)
+
 
 summary(live.trees.twee)
 
-hist(resid(live.trees_trim), breaks = 30, main = "Residual Distribution", col = "lightblue")
-
-sim <- simulateResiduals(live.trees.twee)
-plot(sim)
-
-live.trees_trim <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees + meas_seq + (1|location/rep),
-                           data = C %>%
-                             filter(!NFI_id %in% c(2507001, 2509014)),
-                           family = tweedie(),
-                           ziformula = ~ AHM * treatment,
-                           REML = FALSE,
-                           na.action = "na.fail")
-
-summary(live.trees_trim)
-
-live.trees.skN <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees + meas_seq + (1|location/rep),
-                          data = C,
-                          family = skewnormal(link = "identity"),
-                          ziformula = ~ treatment,
-                          REML = FALSE)
-
+### 3.1.3 Model diagnosics -----
+m_tweedie <- glmmTMB(
+  live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + (1 | location/rep),
+  family = tweedie(link = "log"),
+  data = C,
+  ziformula = ~1   # optional: try zi=NULL and zi=~1 or zi=~treatment to let zero inflation vary
+)
+summary(m_tweedie)
 
 ### 3.1.3 validation ----
 

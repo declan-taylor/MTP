@@ -81,7 +81,7 @@ unq_plts <- veg %>%
 #' - [ ] Run the code on the veg data too?
 
 carbon %>%
-  select(location, treatment, rep, NFI_id, harvest) %>%
+  select(location, treatment, rep, NFI_id, year) %>%
   group_by(NFI_id) %>%
   summarise(
     n_treatment = n_distinct(treatment),
@@ -110,7 +110,7 @@ write_csv(
   groupedC %>%
             filter(location == "PH") %>% 
             arrange(NFI_id, treatment, meas_seq) %>%
-            mutate(year = as.factor(harvest)) %>%
+            mutate(year = as.factor(year)) %>%
             select(location, treatment, rep, NFI_id, year, AHM, live_trees) %>%
             pivot_wider(names_from = year,
                         names_prefix = "live_tree ",
@@ -146,9 +146,9 @@ left_join(
 
 nfi_align <- groupedC %>%
   arrange(NFI_id, treatment, meas_seq) %>%
-  mutate(harvest = fct_reorder(harvest, as.numeric(meas_seq)),
-         year = as.factor(harvest)) %>%
-  select(location, treatment, rep, NFI_id, year, AHM, live_trees) 
+  mutate(year = fct_reorder(year, as.numeric(meas_seq)),
+         year = as.factor(year)) %>%
+  select(location, treatment, rep, NFI_id, year, AHM, ff) 
   
   # For export one can see the years side-by-side:
   #pivot_wider(names_from = year,
@@ -157,7 +157,7 @@ nfi_align <- groupedC %>%
 
 ggplot(data = nfi_align,
        aes(x = year,
-           y = live_trees,
+           y = ff,
            colour = treatment))+
   geom_point()+
   geom_line(aes(group = NFI_id)) +
@@ -172,16 +172,7 @@ ggplot(data = nfi_align,
 
 
 figC <- carbon %>%
-  
-  # Add a relevel for the treatments and the locations
-  mutate(treatment = fct_relevel(treatment,
-                                 "clearcut", "seed tree", "30% retention", 
-                                 "60% retention", "control")) %>%
-  # Add AHM
-  left_join(climateNFI %>%
-              select(c("NFI_id", "AHM")),
-            by = "NFI_id") %>%
-  
+
   # Sum the reservoirs
   summarise(AHM = mean(AHM),
             roots = mean(liveRoot_lrg + liveRoot_sm + stumpRoot),
@@ -191,7 +182,7 @@ figC <- carbon %>%
             understory = mean(bryoid + herb + shrub_lrg + shrub_sm),
             live_trees = mean(liveTree_lrg + liveTree_sm),
             dead_trees = mean(stump + deadTree_sm + deadTree_lrg),
-            .by = c("location", "treatment", "harvest", "meas_seq")) %>%
+            .by = c("location", "treatment", "year", "meas_seq")) %>%
   pivot_longer(cols = roots:dead_trees,   # all your carbon columns
                names_to = "c_pool",
                values_to = "carbon") %>%
@@ -214,10 +205,10 @@ c_v_loc <-
     ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                    harvest = fct_reorder(harvest, meas_seq)) %>%
+                    year = fct_reorder(year, meas_seq)) %>%
            summarise(carbon = mean(carbon),
                      AHM = mean(AHM),
-                     .by = c(location, harvest, meas_seq, c_pool, pool_pos)),
+                     .by = c(location, year, meas_seq, c_pool, pool_pos)),
            aes(location,carbon,
                fill = c_pool)) +
       geom_col() +
@@ -232,14 +223,14 @@ c_v_loc <-
         axis.text.x = element_text(angle = 45, hjust = 1),
         axis.title = ggtext::element_markdown()
       ) + 
-      facet_grid(~ harvest)
+      facet_grid(~ year)
 
 ## 2.3 Carbon against treatment by location ----
     
     ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                    harvest = fct_reorder(harvest, meas_seq)),
+                    year = fct_reorder(year, meas_seq)),
            aes(treatment,carbon,
                fill = c_pool)) +
       geom_col() +
@@ -253,7 +244,7 @@ c_v_loc <-
         axis.text.x = element_text(angle = 45, hjust = 1),
         axis.title = ggtext::element_markdown()
       ) + 
-      facet_grid(location ~ harvest)
+      facet_grid(location ~ year)
 
 ## 2.4 Carbon against treatment ----
 
@@ -261,15 +252,15 @@ c_v_treat <-
     ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                    harvest = fct_reorder(harvest, meas_seq)) %>%
+                    year = fct_reorder(year, meas_seq)) %>%
              summarise(carbon = mean(carbon),
                        AHM = mean(AHM),
-                       .by = c(treatment, harvest, meas_seq, c_pool, pool_pos)),
+                       .by = c(treatment, year, meas_seq, c_pool, pool_pos)),
            aes(treatment,carbon,
                fill = c_pool)) +
       geom_col() +
       scale_fill_viridis_d(option = "cividis") +
-      labs(x = "Harvest retention",
+      labs(x = "year retention",
            y = "Carbon (Mg/ha)",
            fill = "Carbon Pool") +
       theme_classic(base_size = 12) +
@@ -278,7 +269,7 @@ c_v_treat <-
         axis.text.x = element_text(angle = 45, hjust = 1),
         axis.title = ggtext::element_markdown()
       ) + 
-      facet_grid( ~ harvest)
+      facet_grid( ~ year)
 
 # 3. Master overview figures ---------------------------------------------------
 
@@ -311,14 +302,14 @@ treatment_pie <-
     ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                    harvest = fct_reorder(harvest, meas_seq)) %>%
+                    year = fct_reorder(year, meas_seq)) %>%
              summarise(carbon = mean(carbon),
                        AHM = mean(AHM),
-                       .by = c(treatment, harvest, meas_seq, c_pool, pool_pos)),
+                       .by = c(treatment, year, meas_seq, c_pool, pool_pos)),
            aes(x = 1, y = carbon, fill = c_pool)) +
       geom_bar(stat = "identity", width = 1, color = "white") +
       coord_polar(theta = "y") +
-      facet_grid(treatment ~ harvest) +
+      facet_grid(treatment ~ year) +
       scale_fill_viridis_d(option = "cividis") +
       labs(fill = "Carbon Pool") +
       theme_classic()+
@@ -336,10 +327,10 @@ loc_treat_pie <-
     ggplot(figC %>%
              # Order sites by AHM
              mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
-                    harvest = fct_reorder(harvest, meas_seq)) %>%
+                    year = fct_reorder(year, meas_seq)) %>%
              summarise(carbon = mean(carbon),
                        AHM = mean(AHM),
-                       .by = c(location, treatment, harvest, meas_seq, c_pool, pool_pos)) %>%
+                       .by = c(location, treatment, year, meas_seq, c_pool, pool_pos)) %>%
              filter(meas_seq == 0),
            aes(x = 1, y = carbon, fill = c_pool)) +
     geom_bar(stat = "identity", width = 1, color = "white") +
