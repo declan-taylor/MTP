@@ -106,5 +106,8 @@ groupedC <- carbon %>%
             understory = sum(bryoid, herb, shrub_lrg, shrub_sm, na.rm = TRUE),
             live_trees = sum(liveTree_lrg, liveTree_sm, na.rm = TRUE),
             dead_trees = sum(stump, deadTree_sm, deadTree_lrg, na.rm = TRUE),
-            .by = c(location, treatment, rep, NFI_id, year, meas_seq)) 
-  
+            .by = c(location, treatment, rep, NFI_id, year, meas_seq))%>%
+  rowwise() %>%
+  mutate(above_total = sum(dead_trees, live_trees, understory, debris, na.rm = TRUE),
+         below_total = sum(ff, soil_min, roots, na.rm = TRUE),
+         total = above_total + below_total)

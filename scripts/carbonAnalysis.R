@@ -194,7 +194,7 @@ C <- left_join(
   # Pre-logging data
   groupedC %>%
     filter(meas_seq == 0) %>%
-    rename_with(~ paste0("pre_", .x), roots:dead_trees) %>% # Add a "pre-" prefix to each of the response variables
+    rename_with(~ paste0("pre_", .x), roots:total) %>% # Add a "pre-" prefix to each of the response variables
     select(-c(meas_seq, year, canopy)), # Drop redundant ID columns
   by = c("location", "rep", "treatment", "retention", "NFI_id", "AHM")
 )
@@ -207,11 +207,289 @@ C <- left_join(
 #' 
 #' Not considering A or be for removal, but A x B, C, and/or D are all candidates.
 
-update(model  ~ . - scale(AHM):treatment)
+candidate_models_table <- function(model, return_models = FALSE) {
+  # ---- fixed-effect detection
+  tt <- attr(terms(model), "term.labels")
+  term_map <- c(
+    interaction = "scale(AHM):treatment",
+    pre         = "scale(pre_live_trees)",
+    meas        = "meas_seq"
+  )
+  present <- term_map[term_map %in% tt]
+  
+  # ---- all combinations of drops
+  term_sets <- unlist(
+    lapply(0:length(present), function(k) {
+      combn(present, k, simplify = FALSE)
+    }),
+    recursive = FALSE)
+  
+  # ---- name helper
+  name_from_terms <- function(terms) {
+    if (length(terms) == 0) return("full")
+    keys <- names(term_map)[match(terms, term_map)]
+    paste(c("drop", keys), collapse = ".")
+  }
+  
+  # ---- model update helper
+  drop_terms <- function(model, drops) {
+    if (length(drops) == 0) return(model)
+    update(model, as.formula(paste(". ~ . -", paste(drops, collapse = " - "))))}
+  
+  # ---- fit all models
+  model_list <- lapply(term_sets, function(drops) drop_terms(model, drops))
+  names(model_list) <- sapply(term_sets, name_from_terms)
+  
+  # ---- compute K (# parameters)
+  K_vals <- sapply(model_list, function(m) attr(logLik(m), "df"))
+  
+  # ---- AIC & AICc
+  AIC_vals <- sapply(model_list, AIC)
+  
+  n <- nrow(model.frame(model))   # sample size
+  AICc_vals <- AIC_vals + (2 * K_vals * (K_vals + 1)) / (n - K_vals - 1)
+  
+  # ---- deltas from lowestAIC model
+  deltaAIC <- AIC_vals - min(AIC_vals)
+  deltaAICc <- AICc_vals - min(AICc_vals)
+  
+  # ---- Akaike weights (use AICc)
+  rel_lik <- exp(-0.5 * deltaAICc)
+  weights <- rel_lik / sum(rel_lik)
+  
+  # ---- Evidence ratios vs best model (AICc-weighted)
+  best <- which.min(deltaAICc)
+  ER <- weights[best] / weights
+  
+  # ---- tibble output
+  AIC_table <- dplyr::tibble(
+    model = names(model_list),
+    K = K_vals,
+    AIC = AIC_vals,
+    AICc = AICc_vals,
+    deltaAIC = deltaAIC,
+    deltaAICc = deltaAICc,
+    weight = weights,
+    evidence_ratio = ER
+  ) %>%
+    dplyr::arrange(AICc)
+  
+  if (return_models) {
+    return(list(
+      table = AIC_table,
+      models = model_list))} else {
+    return(AIC_table)}
+}
 
-## 3.1 Live Trees  -------------------------------------------------------------
+candidate_models_safe <- function(model, return_models = FALSE) {
+  # ---- fixed-effect detection
+  tt <- attr(terms(model), "term.labels")
+  term_map <- c(
+    interaction = "scale(AHM):treatment",
+    pre         = "scale(pre_live_trees)",
+    meas        = "meas_seq"
+  )
+  present <- term_map[term_map %in% tt]
+  
+  # ---- all combinations of drops
+  term_sets <- unlist(
+    lapply(0:length(present), function(k) {
+      combn(present, k, simplify = FALSE)
+    }),
+    recursive = FALSE
+  )
+  
+  # ---- name helper 
+  name_from_terms <- function(terms) {
+    if (length(terms) == 0) return("full")
+    keys <- names(term_map)[match(terms, term_map)]
+    paste(c("drop", keys), collapse = ".")
+  }
+  
+  # ---- update helper 
+  drop_terms <- function(model, drops) {
+    if (length(drops) == 0) return(model)
+    update(model, as.formula(paste(". ~ . -", paste(drops, collapse = " - "))))
+  }
+  
+  # ---- fit all models with error handling 
+  fit_one <- function(drops) {
+    nm <- name_from_terms(drops)
+    fit <- tryCatch(
+      drop_terms(model, drops),
+      error = function(e) return(NULL)
+    )
+    list(name = nm, fit = fit)
+  }
+  
+  fits <- lapply(term_sets, fit_one)
+  
+  # ---- extract convergence info 
+  model_names <- sapply(fits, `[[`, "name")
+  model_list  <- lapply(fits, `[[`, "fit")
+  
+  # Identify non-converged or failed fits
+  converged <- sapply(model_list, function(m) {
+    if (is.null(m)) return(FALSE)
+    ll <- tryCatch(logLik(m), error = function(e) NA)
+    if (is.na(ll)) return(FALSE)
+    TRUE
+  })
+  
+  # ---- compute AIC, K, AICc only for converged models 
+  safe_AIC <- function(m) if (!is.null(m)) AIC(m) else NA
+  safe_K   <- function(m) if (!is.null(m)) attr(logLik(m), "df") else NA
+  
+  AIC_vals <- sapply(model_list, safe_AIC)
+  K_vals   <- sapply(model_list, safe_K)
+  
+  n <- nrow(model.frame(model))
+  AICc_vals <- AIC_vals + (2 * K_vals * (K_vals + 1)) / (n - K_vals - 1)
+  
+  # Replace invalid AICc with NA
+  AICc_vals[!converged] <- NA
+  
+  # ---- deltaAICc, weights, evidence ratios only for converged 
+  if (any(converged)) {
+    deltaAICc <- AICc_vals - min(AICc_vals[converged])
+    rel_lik   <- exp(-0.5 * deltaAICc)
+    weights   <- rel_lik / sum(rel_lik, na.rm = TRUE)
+    # evidence ratio: best model weight / weight_i
+    best_idx  <- which.min(deltaAICc[converged])
+    best_name <- names(which(converged))[best_idx]
+    ER <- weights[model_names == best_name] / weights
+  } else {
+    deltaAICc <- rep(NA, length(model_list))
+    weights   <- rep(NA, length(model_list))
+    ER        <- rep(NA, length(model_list))
+  }
+  
+  # Non-converged → NA everywhere but note in comment column
+  status <- ifelse(converged, "ok", "nonconverged")
+  
+  # ---- assemble tibble 
+  AIC_table <- dplyr::tibble(
+    model = model_names,
+    status = status,
+    K = K_vals,
+    AIC = AIC_vals,
+    AICc = AICc_vals,
+    deltaAICc = deltaAICc,
+    weight = weights,
+    evidence_ratio = ER
+  ) %>%
+    dplyr::arrange(AICc)
+  
+  if (return_models) {
+    return(list(table = AIC_table, models = model_list))
+  } else {
+    return(AIC_table)
+  }
+}
+## 3.2 Aboveground total  -------------------------------------------------------------
 
-### 3.1.1 visualization ----
+### 3.2.1 visualization ----
+boxplot(C$above_total) # some outliers, one particularly high, but real.
+
+hist(C$above_total, breaks=30) # very zero inflated. data's whack.
+
+explore_variables(C, "above_total", c("AHM","canopy", "retention", "pre_above_total", "roots", "ff", "dead_trees", "understory", "debris"))
+# Appears to correlate positively with canopy cover, negatively with AHM, positivley with retention.
+# Raises some flags with the MK outlier
+
+ggplot(aes(x = AHM,
+           y = above_total,
+           colour = meas_seq,
+           group = meas_seq),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE)
+
+car::vif(lm(above_total ~ scale(AHM) * treatment + pre_above_total, data = C), type = 'predictor') # nothing > 2.
+
+### 3.2.2 candidate models -----------------------------------------------------
+
+# Gamma + ZI
+m.ziG <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) + 
+                       meas_seq + (1|location/rep),
+                 family = Gamma(link="log"),
+                 data = C,
+                 ziformula = ~ 1,
+                 REML = FALSE)
+
+# Log normal (gaussian w log-link)
+C$above_total_shift <- C$above_total + 0.001
+
+m.logN <- glmmTMB(above_total_shift ~ scale(AHM) * treatment + scale(pre_above_total) +
+                                    meas_seq + (1 | location/rep),
+                  family = gaussian(link="log"),
+                  data = C,
+                  REML = FALSE)
+
+# Tweedie
+m.twee <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
+                           + meas_seq + (1 | location/rep),
+                           family = tweedie(link="log"),
+                           data = C,
+                           REML = FALSE)
+
+### 3.2.3 validation ----
+#m.twee, m.logN, m.ziG
+
+check_model(m.twee)
+car::vif(m.twee, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.ziG), breaks = 30, main = "Residual Distribution", col = "lightblue")
+
+sim.twee <- simulateResiduals(m.twee)
+sim.ziG <- simulateResiduals(m.ziG)
+sim.logN <- simulateResiduals(m.logN)
+
+plot(sim.logN) # tweedie is best of the three
+
+testCategorical(sim.twee, catPred = live.trees.twee$frame$treatment) #logN fails
+testDispersion(sim.logN) # logN best, ziG worst
+testOutliers(sim.logN)
+
+### 3.2.4 model reduction and REML-fit ----
+
+candidate_models_table(m.twee) #full and drop.meas are indistinguishable.
+
+drop.measSeq <- update(m.twee, . ~ . - meas_seq)
+
+anova(m.twee, drop.measSeq, test = "LRT") # p-value = 0.07. Keep meas_seq.
+
+above_total <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
+                        + meas_seq + (1 | location/rep),
+                        family = tweedie(link="log"),
+                        data = C,
+                        REML = FALSE)
+
+summary(above_total)
+
+### 3.2.5 above_total analysis ----
+
+# Marginal means averaged over distribution of AHM
+above.total.emm <- emmeans(above_total, ~ treatment)
+pairs(above.total.emm)
+
+pwpm(above.total.emm)
+
+# Marginal live_tree means by treatment at a *specific* AHM
+
+live.trees.emm <- emmeans(
+  live.trees.twee,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
+
+
+
+## 3.3 Live Trees  -------------------------------------------------------------
+
+### 3.3.1 visualization ----
 boxplot(C$live_trees) # 4 highest-C readings are beyond the whiskers; fit within range of what the MK data should be.
 
 hist(C$live_trees, breaks=30) # very zero inflated
@@ -240,102 +518,74 @@ ggplot(aes(x = AHM,
 # If you have categorical predictions, you will get generalized VIFs (GVIFs).
 car::vif(lm(live_trees ~ scale(AHM) * treatment + pre_live_trees, data = C), type = 'predictor') # nothing >= 5.
 
-### 3.1.2 candidate models -----------------------------------------------------
+### 3.3.2 candidate models -----------------------------------------------------
 
 # live trees model. distr: zi-gamma, inv gaussian, tweedie, skew normal, 
 live.trees.ziG <- glmmTMB(live_trees ~ scale(AHM) * treatment + pre_live_trees + meas_seq + (1|location/rep),
                          data = C,
                          family = ziGamma(link = "inverse"),
                          ziformula = ~ treatment,
-                         REML = FALSE,
-                         na.action = "na.fail")
+                         REML = FALSE)
 
-rm(live.trees.ziG)
-
-
-live.trees.twee <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + meas_seq + (1|location/rep),
-                           data = C,
-                           family = tweedie(),
+live.trees.twee <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) 
+                           + meas_seq + (1 | location/rep),
+                            family = tweedie(link="log"),
+                            data = C,
                            REML = FALSE)
 
-live.trees.lmer <- lme4::lmer(log(live_trees + 1) ~ scale(AHM) * treatment + scale(pre_live_trees) + meas_seq + (1 | location/rep), data = C)
+# Could add any positive value for log transformation of live_trees, some suggest
+# half of minimum positive value.
+min(C$live_trees[C$live_trees > 0], na.rm = TRUE) # 0.001081104
+# 0.001081104 / 2 = 0.000540552
 
+live.trees.lmer <- lme4::lmer(log(C$live_trees + 0.000540552) ~ scale(AHM) * treatment + scale(pre_live_trees) 
+                              + meas_seq + (1 | location),
+                              data = C, REML = FALSE)
 
-summary(live.trees.twee)
+rm(live.trees.ziG, live.trees.lmer)
 
-### 3.1.3 Model diagnosics -----
-m_tweedie <- glmmTMB(
-  live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + (1 | location/rep),
-  family = tweedie(link = "log"),
-  data = C,
-  ziformula = ~1   # optional: try zi=NULL and zi=~1 or zi=~treatment to let zero inflation vary
-)
-summary(m_tweedie)
+candidate_models_table(live.trees.twee, return_models = TRUE) # drop meas_seq?
 
-### 3.1.3 validation ----
+drop.measSeq <- update(live.trees.twee, . ~ . - meas_seq)
+
+### 3.3.3 validation ----
 
 check_model(live.trees.twee)
-check_model(total.shannon.2) # worse linearity
-
-anova(live.trees.twee, total.shannon, test = "Chisq") # p-value = 0.7279, AIC of total.shannon is much lower.
+car::vif(live.trees.twee, interaction = FALSE)
 
 # linear residuals examination:
 hist(resid(live.trees.twee), breaks = 30, main = "Residual Distribution", col = "lightblue")
-hist(resid(total.shannon.2), breaks = 30, main = "Residual Distribution", col = "lightblue")
 
 sim <- simulateResiduals(live.trees.twee)
-sim.2 <- simulateResiduals(total.shannon.2)
 plot(sim)
-plot(sim.2)
 
-plotResiduals(sim, form = C$live_trees)
-
-testCategorical(sim, catPred = shannon$AHM)
-testCategorical(sim.2, catPred = shannon$treatment)
-
-testDispersion(sim)
+testCategorical(sim, catPred = live.trees.twee$frame$treatment)
+testDispersion(sim) # underdispersed
 testOutliers(sim)
 
-# Q-Q plot
-qqnorm(resid(total.shannon))
-qqline(resid(total.shannon), col = "red")
-shapiro.test(resid(total.shannon)) # p = 0.1. Residuals are normal
-check_model(total.shannon) 
+### 3.3.4 model REML-fit ----
 
+live.trees.twee <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + (1 | location/rep),
+                           family = tweedie(link="log"),
+                           data = C,
+                           REML = TRUE)
 
-### 3.1.4 model selection ----
-# Models appear heteroscedastic. total.shannon has by far the lowest AIC. 
-compare_performance(total.shannon, total.shannon.2, total.shannon.3, total.shannon.4) # Keep total.shannon or .2.
+summary(live.trees.twee)
 
-MuMIn::dredge(total.shannon) # Full model looking good, second best, includes AHM, insignificant difference to AIC.
-MuMIn::dredge(total.shannon.2) # Interaction term indicates lower AICc (299 vs 292). 
+### 3.3.5 live_trees analysis ----
 
-summary(total.shannon.2) # AHM/treatment interactions are insignificant (p > 0.3).
-rm(list = ls(pattern = "total.shannon."))
+# Marginal means averaged over distribution of AHM
+live.trees.emm <- emmeans(live.trees.twee, ~ treatment)
+pairs(live.trees.emm)
 
+pwpm(live.trees.emm)
 
-### 3.1.5 final model ----------------------------------------------------------
+# Marginal live_tree means by treatment at a *specific* AHM
 
-# Using total.shannon as the final model:
+live.trees.emm <- emmeans(
+  live.trees.twee,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
 
-summary(total.shannon)
-
-# Results table for stimates and standard error in the model.
-broom.mixed::tidy(
-  total.shannon, effects = "fixed") %>%  # conflict between broom and MuMIn??
-  mutate(std_est = estimate / std.error) # Standardization: β / SE(β)
-
-car::Anova(total.shannon)
-
-shannon.tot.emm <- emmeans(total.shannon, ~ treatment)
-pairs(shannon.tot.emm)
-
-#' Significant pairwise comparisons: 30 with control, seed tree with control 
-#' (both are higher). Control-clearcut is almost significant with clearcut 
-#' having higher shannon
-
-# Significance matrix (p-values in upper triangle, differences in lower):
-pwpm(shannon.tot.emm)
-
-# Effect sizes, maybe lets not go this route.
 eff_size(shannon.tot.emm)
