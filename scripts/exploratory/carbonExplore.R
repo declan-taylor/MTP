@@ -93,9 +93,11 @@ carbon %>%
 #' NFI 2508009 and NFI 2508010 are both doubled up. The culprits!
 #' Veg data is all good.
  
-veg %>%
+carbon %>%
+  select(location, treatment, rep, NFI_id, year) %>%
   filter(NFI_id == 2508009 | NFI_id == 2508010)
-
+# the treatments between these two plots switch in year three. 
+# will just switch back in raw data.
 
 
 
@@ -431,7 +433,7 @@ groupedC.Nov12 <- carbonNov12 %>%
 
 
 ## 5.3 overview live_tree figure
-ggplot(data = carbonNov12,
+ggplot(data = groupedC,
        aes(x = year,
            y = ff,
            colour = treatment))+

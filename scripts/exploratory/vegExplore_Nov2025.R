@@ -207,3 +207,22 @@ write_csv(
     #         ratio_HERB >= 0.5 |
     #         ratio_BRYOID >= 0.5 |
     #         ratio_TREE >= 0.5)
+
+
+
+# 4. Treatment mixup double-check ---------------
+
+veg %>%
+  select(location, treatment, NFI_id, meas_seq) %>%
+  group_by(NFI_id) %>%
+  summarise(
+    n_treatment = n_distinct(treatment),
+    n_location = n_distinct(location)
+  ) %>%
+  filter(n_treatment > 1| n_location > 1) # all good.
+
+
+veg %>% 
+  select(location, treatment, NFI_id, meas_seq) %>%
+  filter(NFI_id == 2508001) %>%
+  distinct(treatment)
