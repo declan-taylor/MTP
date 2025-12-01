@@ -18,10 +18,9 @@
 
 # 1. Load packages -------------------------------------------------------------
 
-library(lattice)
 library(gt)
 library(glmmTMB)
-library(performance)
+library(splines)
 library(DHARMa)
 library(emmeans)
 
@@ -181,7 +180,7 @@ belowComp_table <-
 
 gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
 #  ——————————————---------------------------------------------------------------
-# 3. Carbon models  -----------------------------------------------------------
+# 3. Response var C models  -----------------------------------------------------------
 
 ## Prep data for models ----
 # Separate the pre-treatment values to their own-columns.
@@ -207,14 +206,15 @@ gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
 #' 
 #' Not considering A or be for removal, but A x B, C, and/or D are all candidates.
 
-  candidate_models_table <- function(model, return_models = FALSE) {
+  candidate_models_table <- function(model, interaction_term, pre_term, meas_term, return_models = FALSE) {
     # ---- fixed-effect detection
     tt <- attr(terms(model), "term.labels")
+    
     term_map <- c(
-      interaction = "scale(AHM):treatment",
-      pre         = "scale(pre_live_trees)",
-      meas        = "meas_seq"
-    )
+      interaction = interaction_term,
+      pre         = pre_term,
+      meas        = meas_term)
+    
     present <- term_map[term_map %in% tt]
     
     # ---- all combinations of drops
@@ -281,112 +281,6 @@ gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
       return(AIC_table)}
   }
   
-  #candidate_models_safe <- function(model, return_models = FALSE) {
-    # ---- fixed-effect detection
-    tt <- attr(terms(model), "term.labels")
-    term_map <- c(
-      interaction = "scale(AHM):treatment",
-      pre         = "scale(pre_live_trees)",
-      meas        = "meas_seq"
-    )
-    present <- term_map[term_map %in% tt]
-    
-    # ---- all combinations of drops
-    term_sets <- unlist(
-      lapply(0:length(present), function(k) {
-        combn(present, k, simplify = FALSE)
-      }),
-      recursive = FALSE
-    )
-    
-    # ---- name helper 
-    name_from_terms <- function(terms) {
-      if (length(terms) == 0) return("full")
-      keys <- names(term_map)[match(terms, term_map)]
-      paste(c("drop", keys), collapse = ".")
-    }
-    
-    # ---- update helper 
-    drop_terms <- function(model, drops) {
-      if (length(drops) == 0) return(model)
-      update(model, as.formula(paste(". ~ . -", paste(drops, collapse = " - "))))
-    }
-    
-    # ---- fit all models with error handling 
-    fit_one <- function(drops) {
-      nm <- name_from_terms(drops)
-      fit <- tryCatch(
-        drop_terms(model, drops),
-        error = function(e) return(NULL)
-      )
-      list(name = nm, fit = fit)
-    }
-    
-    fits <- lapply(term_sets, fit_one)
-    
-    # ---- extract convergence info 
-    model_names <- sapply(fits, `[[`, "name")
-    model_list  <- lapply(fits, `[[`, "fit")
-    
-    # Identify non-converged or failed fits
-    converged <- sapply(model_list, function(m) {
-      if (is.null(m)) return(FALSE)
-      ll <- tryCatch(logLik(m), error = function(e) NA)
-      if (is.na(ll)) return(FALSE)
-      TRUE
-    })
-    
-    # ---- compute AIC, K, AICc only for converged models 
-    safe_AIC <- function(m) if (!is.null(m)) AIC(m) else NA
-    safe_K   <- function(m) if (!is.null(m)) attr(logLik(m), "df") else NA
-    
-    AIC_vals <- sapply(model_list, safe_AIC)
-    K_vals   <- sapply(model_list, safe_K)
-    
-    n <- nrow(model.frame(model))
-    AICc_vals <- AIC_vals + (2 * K_vals * (K_vals + 1)) / (n - K_vals - 1)
-    
-    # Replace invalid AICc with NA
-    AICc_vals[!converged] <- NA
-    
-    # ---- deltaAICc, weights, evidence ratios only for converged 
-    if (any(converged)) {
-      deltaAICc <- AICc_vals - min(AICc_vals[converged])
-      rel_lik   <- exp(-0.5 * deltaAICc)
-      weights   <- rel_lik / sum(rel_lik, na.rm = TRUE)
-      # evidence ratio: best model weight / weight_i
-      best_idx  <- which.min(deltaAICc[converged])
-      best_name <- names(which(converged))[best_idx]
-      ER <- weights[model_names == best_name] / weights
-    } else {
-      deltaAICc <- rep(NA, length(model_list))
-      weights   <- rep(NA, length(model_list))
-      ER        <- rep(NA, length(model_list))
-    }
-    
-    # Non-converged → NA everywhere but note in comment column
-    status <- ifelse(converged, "ok", "nonconverged")
-    
-    # ---- assemble tibble 
-    AIC_table <- dplyr::tibble(
-      model = model_names,
-      status = status,
-      K = K_vals,
-      AIC = AIC_vals,
-      AICc = AICc_vals,
-      deltaAICc = deltaAICc,
-      weight = weights,
-      evidence_ratio = ER
-    ) %>%
-      dplyr::arrange(AICc)
-    
-    if (return_models) {
-      return(list(table = AIC_table, models = model_list))
-    } else {
-      return(AIC_table)
-    }
-  }
-
 ## 3.1 Total Carbon -------------------------------------------------------------
 
 ### 3.1.1 visualization ----
@@ -441,7 +335,6 @@ m.twee <- glmmTMB(total ~ scale(AHM) * treatment + scale(pre_total) + meas_seq +
 ### 3.1.3 validation ----
 # m.logN, m.N, m.Gam
 
-check_model(m.logN)
 performance::check_collinearity(m.logN, interaction = FALSE)
 
 # linear residuals examination:
@@ -459,24 +352,26 @@ testOutliers(sim.logN) # Gam & logN are the best
 
 # Go with gamma as it better suits glmm philosophy.
 
-### 3.1.4 model reduction and REML-fit ----
+### 3.1.4 model reduction ----
 
-View(candidate_models_table(m.Gam)) #drop_interaction is best as long as sensitivity checks are done.
-
+attr(terms(m.Gam), "term.labels")
+#View(
+candidate_models_table(m.Gam,
+                       "scale(AHM):treatment", "scale(pre_total)", "meas_seq") #drop_interaction is best as long as sensitivity checks are done.
+#)
 total <- glmmTMB(total ~ scale(AHM) * treatment + scale(pre_total) + meas_seq + 
                    (1|location/rep),
                  family = Gamma(link="log"),
                  data = C)
-
 summary(total)
 
 ### 3.1.5 total carbon analysis ----
 
 # Marginal means averaged over distribution of AHM
-above.total.emm <- emmeans(total, ~ treatment)
-pairs(above.total.emm)
+total.emm <- emmeans(total, ~ treatment)
+pairs(total.emm)
 
-pwpm(above.total.emm)
+pwpm(total.emm)
 
 # Marginal live_tree means by treatment at a *specific* AHM
 
@@ -537,7 +432,6 @@ m.twee <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total)
 ### 3.2.3 validation ----
 #m.twee, m.logN, m.ziG
 
-check_model(m.twee)
 performance::check_collinearity(m.twee, interaction = FALSE)
 
 # linear residuals examination:
@@ -553,9 +447,14 @@ testCategorical(sim.twee, catPred = live.trees.twee$frame$treatment) #logN fails
 testDispersion(sim.logN) # logN best, ziG worst
 testOutliers(sim.logN)
 
-### 3.2.4 model reduction and REML-fit ----
+### 3.2.4 model reduction ----
 
-View(candidate_models_table(m.twee)) #full and drop.meas are indistinguishable.
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee,
+                         "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
+  ) #full and drop.meas are indistinguishable.
 
 above.total <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
                        + meas_seq + (1 | location/rep),
@@ -647,7 +546,6 @@ drop.measSeq <- update(m.twee, . ~ . - meas_seq)
 
 ### 3.3.3 validation ----
 
-check_model(m.twee)
 performance::check_collinearity(m.twee, interaction = FALSE)
 
 # linear residuals examination:
@@ -660,12 +558,18 @@ testCategorical(sim, catPred = m.twee$frame$treatment)
 testDispersion(sim) # underdispersed
 testOutliers(sim)
 
-### 3.3.4 model REML-fit ----
+### 3.3.4 model reduction ----
+
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee,
+                         "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
+)
 
 live.trees <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + (1 | location/rep),
                            family = tweedie(link="log"),
-                           data = C,
-                           REML = TRUE)
+                           data = C)
 
 summary(live.trees)
 
@@ -706,38 +610,36 @@ explore_variables(C, "dead_trees", c("AHM","canopy", "retention", "pre_dead_tree
 
 ggplot(aes(x = AHM,
            y = dead_trees,
-           colour = meas_seq,
-           group = meas_seq),
-       data = C)+
+           colour = treatment,
+           group = treatment),
+       data = C_test)+
   geom_point()+
   geom_smooth(method = "lm",
-              se = FALSE) # more carbon year 2 than 1, decreases with AHM.
+              se = FALSE) +
+  scale_colour_viridis_d(option = "cividis")
+    # meas_seq split: year 2 decreases slightly, year 1 increases slightly. 
+    # side from MK the big dead trees seem to be at intermediate AHM.
+    # treatment slopes are very different from each other.
+    # totally flat when you don't separate by year or treatment.
 
 car::vif(lm(dead_trees ~ scale(AHM) * treatment + pre_dead_trees, data = C), type = 'predictor') # nothing > 2.1
 
 ### 3.4.2 candidate models -----------------------------------------------------
 
-# Gamma, pretty good shape match?
-m.Gam <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
+m.ziG <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
                    (1|location/rep),
-                 family = Gamma(link="log"),
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-# log-normalized gaussian to address right-skew 
 m.logN <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq +
                     (1 | location/rep),
                   data = C,
                   family = lognormal(link = "log"),
+                  ziformula = ~ 1,
                   REML = FALSE)
-# non-log normalized for comparison
-m.N <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq +
-                 (1 | location/rep),
-               data = C,
-               family = gaussian(),
-               REML = FALSE)
 
-# Tweedie, just spinning it's wheels / timing out.
 m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
                     (1 | location/rep),
                   family = tweedie(),
@@ -745,41 +647,62 @@ m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + 
                   REML = FALSE)
 
 ### 3.4.3 validation ----
-# m.logN, m.N, m.Gam
-
-check_model(m.logN)
-performance::check_collinearity(m.logN, interaction = FALSE)
+# m.logN, m.ziG, m.twee
 
 # linear residuals examination:
-hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # logN looks the best, the other two are outlier-affected.
+hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # logN looks the best, the other two are outlier-affected.
 
-sim.Gam <- simulateResiduals(m.Gam)
-sim.N <- simulateResiduals(m.N)
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.logN) # mGam the best
+plot(sim.twee) # mGam the best
 
-testCategorical(sim.logN, catPred = m.logN$frame$treatment) #all pass
-testDispersion(m.logN) # std normal is worst
-testOutliers(sim.logN) # Gam & logN are the best
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # same
+testDispersion(sim.ziG) # twee
+testOutliers(sim.twee) # same same
 
-# Go with gamma as it better suits glmm philosophy.
+# Go with twee as it better suits glmm philosophy.
 
-### 3.4.4 model reduction and REML-fit ----
+### 3.4.4 model reduction ----
 
-View(candidate_models_table(m.Gam)) #drop_interaction is best as long as sensitivity checks are done.
+attr(terms(m.twee), "term.labels")
 
-dead_trees <- update(m.Gam, . ~ . - scale(AHM):treatment)
+View(
+  candidate_models_table(m.twee,
+                         "scale(AHM):treatment", "scale(pre_dead_trees)", "meas_seq")
+) #drop_interaction is best as long as sensitivity checks are done.
 
-summary(dead_trees)
+dead.trees <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
+                        (1 | location/rep),
+                      family = tweedie(),
+                      data = C,
+                      REML = FALSE)
 
-### 3.4.5 dead_trees carbon analysis ----
+summary(dead.trees)
+plot_interaction(dead.trees)
+
+### 3.4.5 try with dropped outlier -----
+
+C_test <- filter(C, NFI_id != 2504001)
+
+m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
+                    (1 | location/rep),
+                  family = tweedie(),
+                  data = C_test,
+                  REML = FALSE)
+
+sim.twee <- simulateResiduals(m.twee)
+plot(sim.twee) # mGam the best
+# Seems that leaving the outlier in actually improves model fit. Model looks robust to outlier.
+
+### 3.4.6 dead_trees carbon analysis ----
 
 # Marginal means averaged over distribution of AHM
-above.dead_trees.emm <- emmeans(dead_trees, ~ treatment)
-pairs(above.dead_trees.emm)
+dead.trees.emm <- emmeans(dead.trees, ~ treatment)
+pairs(dead.trees.emm)
 
-pwpm(above.dead_trees.emm)
+pwpm(dead.trees.emm)
 
 # Marginal live_tree means by treatment at a *specific* AHM
 
@@ -796,7 +719,7 @@ live.trees.emm <- emmeans(
 boxplot(C$understory) # The MK outlier is totally flattening the boxplot but is real
 
 hist(C$understory, breaks=30) # extremely zero inflated with a monster outlier
-summary(C$understory) #   Min.  0.0000 1st Qu.   0.1733 Median     0.6664 Mean  7.0793 3rd Qu.   3.2283  Max. 468.9519
+summary(C$understory)
 
 explore_variables(C, "understory", c("AHM","canopy", "retention", "pre_understory", "roots", "ff", "live_trees", "dead_trees", "debris"))
 # Lowers with canopy cover slightly, roots, debris.
@@ -839,41 +762,79 @@ m.logN <- glmmTMB(log(understory + 0.0000001) ~ scale(AHM) * treatment + scale(p
 performance::check_collinearity(m.ziG, interaction = FALSE)
 
 # linear residuals examination:
-hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee looks better than ziG
+hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee looks better than ziG
 
 sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.ziG) # twee does better on dispersion test but similar to zi.G; logN is absolute garbage.
+plot(sim.twee) # twee does better on dispersion test but similar to zi.G; logN is absolute garbage.
 
-testCategorical(sim.twee, catPred = m.logN$frame$treatment)
-testDispersion(sim.ziG) # twee is a bit better
+testCategorical(sim.ziG, catPred = m.ziG$frame$treatment)
+testDispersion(sim.twee) # twee is better, esp for outlier
 testOutliers(sim.ziG) # ziG has none; twee has one on the high end.
 
 # What is up with the quantile deviations?
-plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`)
+plotResiduals(sim.ziG, m.ziG$frame$`scale(AHM)`)
 plotResiduals(sim.twee, m.twee$frame$treatment)
-plotResiduals(sim.twee, m.twee$frame$`scale(pre_understory)`)
+plotResiduals(sim.ziG, m.ziG$frame$`scale(pre_understory)`)
 plotResiduals(sim.twee, m.twee$frame$meas_seq)
 
-# There is a polynomial shape in the continuous vars not being captured. 
+#' There is a polynomial shape in the continuous vars not being captured. 
+#' significant for both ziG and twee. Will choose twee to keep all the data in
+#' one component (no ZI) and add a spline.
 
-### 3.5.4 model reduction and REML-fit ----
+m.twee.2 <- glmmTMB(understory ~ ns(scale(AHM), df = 4) * treatment + ns(scale(pre_understory), df = 3) + meas_seq + 
+                    (1 | location/rep),
+                    family = tweedie(link = "log"),
+                    data = C)
 
-candidate_models_table(m.twee) #drop_interaction is best as long as sensitivity checks are done.
+plotResiduals(simulateResiduals(m.twee.2))
+plot(simulateResiduals(m.twee.2))
+# These splines do help. And they make the combined adjusted quantile test n.s.
 
-understory <- update(m.Gam, . ~ . - scale(AHM):treatment)
+### 3.5.4 model reduction --- NO SPLINES ----
+
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee,
+                         "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
+) #dropping interaction is best as long as sensitivity checks are done.
+
+understory <- glmmTMB(understory ~ scale(AHM) + treatment + scale(pre_understory) + meas_seq + 
+                        (1 | location/rep),
+                      family = tweedie(link = "log"),
+                      data = C)
+
+anova(m.twee, understory)
+
+summary(understory)
+
+
+### 3.5.4 model reduction --- WITH SPLINES ----
+
+attr(terms(m.twee.2), "term.labels")
+
+View(
+  candidate_models_table(m.twee.2,
+                         "ns(scale(AHM), df = 4):treatment", "ns(scale(pre_understory), df = 3)", "meas_seq")
+) #dropping interaction is the clear choice.
+
+understory <- glmmTMB(understory ~ ns(scale(AHM), df = 4) + treatment + ns(scale(pre_understory), df = 3) + meas_seq + 
+                        (1 | location/rep),
+                      family = tweedie(link = "log"),
+                      data = C)
 
 summary(understory)
 
 ### 3.5.5 understory carbon analysis ----
-
+# TO DO: DECIDE WHETHER WE'RE USING THE SPLINE MODEL OR NOT! BEOFRE ANY ANALYSIS IS DONE!
 # Marginal means averaged over distribution of AHM
-above.understory.emm <- emmeans(understory, ~ treatment)
-pairs(above.understory.emm)
+understory.emm <- emmeans(understory, ~ treatment)
+pairs(understory.emm)
 
-pwpm(above.understory.emm)
+pwpm(understory.emm)
 
 # Marginal live_tree means by treatment at a *specific* AHM
 
@@ -883,8 +844,540 @@ live.trees.emm <- emmeans(
   at = list(AHM = c(20, 30, 40))
 )
 
+eff_size(understory.emm)
+
+
+
+## 3.6 Debris --------------------------------------------------------------
+
+### 3.6.1 visualization ----
+boxplot(C$debris) 
+
+hist(C$debris, breaks=30) # big tail / right skewed
+summary(C$debris) # no zeros!!!
+
+explore_variables(C, "debris", c("AHM","canopy", "retention", "pre_debris", "roots", "ff", "live_trees", "dead_trees", "understory"))
+# Increases with canopy cover slightly and decreases with ahm slightly. little discernable.
+
+ggplot(aes(x = AHM,
+           y = debris,
+           colour = meas_seq,
+           group = meas_seq),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) # noticeable decerase with AHM, especially in 1y-post.
+
+car::vif(lm(debris ~ scale(AHM) * treatment + pre_debris, data = C), type = 'predictor') # nothing > 1.1
+
+### 3.6.2 candidate models -----------------------------------------------------
+
+m.Gam <- glmmTMB(debris ~ scale(AHM) * treatment + scale(pre_debris) + meas_seq + 
+                   (1|location/rep),
+                 family = Gamma(link="log"),
+                 data = C,
+                 REML = FALSE)
+
+hist(log(C$debris), breaks=30)
+qqnorm(log(C$debris))
+qqline(log(C$debris))
+shapiro.test(log(C$debris)) # p-value = 0.5693
+#if variance is even we could use gaussian(link = "log")?
+#when tested, this is much worse than the lognormal() family
+
+m.logN <- glmmTMB(debris ~ scale(AHM) * treatment + scale(pre_debris) + meas_seq + 
+                    (1 | location/rep),
+                  family = lognormal(link = "log"),
+                  data = C,
+                  REML = FALSE)
+
+m.twee <- glmmTMB(debris ~ scale(AHM) * treatment + scale(pre_debris) + meas_seq + 
+                    (1 | location/rep),
+                  family = tweedie(link = "log"),
+                  data = C,
+                  REML = FALSE) # NOPE
+
+### 3.6.3 validation ----
+# m.logN, m.Gam
+
+performance::check_collinearity(m.Gam, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # Gam looks great
+
+sim.Gam <- simulateResiduals(m.Gam) # passes KS but quantile deviations are worse.
+sim.logN <- simulateResiduals(m.logN) # fails KS but better quantile deviations
+
+plot(sim.logN)
+
+testCategorical(sim.logN, catPred = m.logN$frame$treatment)
+testDispersion(sim.Gam) # logN is maybe a bit better
+testOutliers(sim.logN)
+
+plotResiduals(sim.Gam, m.Gam$frame$`scale(AHM)`) #combined adjusted quantile test significant for both.
+plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_debris)`) #Gam is better but still has lower-quantile 
+
+### 3.6.4 Refit m.Gam with a quadratic term ----
+
+m.Gam.2 <- glmmTMB(debris ~ ns(AHM, df = 2) * treatment + scale(pre_debris) + meas_seq + 
+                     (1|location/rep),
+                   family = Gamma(link="log"),
+                   data = C,
+                   REML = FALSE)
+
+sim.Gam <- simulateResiduals(m.Gam.2)
+plotResiduals(sim.Gam, m.Gam.2$frame$`scale(AHM)`)
+
+### 3.6.5 model reduction and REML-fit ----
+
+spline_terms <- c(
+  interaction  = "ns(AHM, df = 2):treatment",
+  pre         = "scale(pre_debris)",
+  meas        = "meas_seq")
+
+candidate_models_table(m.Gam.2, spline_terms) # dropping interaction is best as long as sensitivity checks are done.
+
+debris <- glmmTMB(debris ~ ns(AHM, df = 2) + treatment + scale(pre_debris) + meas_seq + 
+                    (1|location/rep),
+                  family = Gamma(link="log"),
+                  data = C)
+
+anova(m.Gam.2, debris)
+
+summary(debris)
+
+### 3.6.6 debris carbon analysis ----
+
+# Marginal means averaged over distribution of AHM
+debris.emm <- emmeans(debris, ~ treatment)
+pairs(debris.emm)
+
+pwpm(debris.emm)
+
+# Marginal live_tree means by treatment at a *specific* AHM
+
+live.trees.emm <- emmeans(
+  live.trees.twee,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
 
 eff_size(shannon.tot.emm)
 
 
+## 3.7 Belowground Total -------------------------------------------------------
+
+### 3.7.1 visualization ----
+boxplot(C$below_total) 
+
+hist(C$below_total, breaks=30) # moderately right skewed
+summary(C$below_total) # no zeros!!!
+
+explore_variables(C, "below_total", c("AHM","canopy", "retention", "pre_below_total", "roots", "ff", "soil_min", "live_trees", "total"))
+# Appears more correlated to live_trees, roots, soil_min than to ff. 
+# Decreases big-time with AHM.
+# increases moderately with retention and has a u-shaped curve with canopy.
+
+ggplot(aes(x = AHM,
+           y = below_total,
+           colour = meas_seq,
+           group = meas_seq),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) # noticeable decerase with AHM, especially in 1y-post.
+
+car::vif(lm(below_total ~ scale(AHM) * treatment + pre_below_total, data = C), type = 'predictor') # nothing > 1.1
+
+# Evaluating log-transformation and gaussian distributions
+hist(log(C$below_total), breaks=30)
+shapiro.test(log(C$below_total)) # p = 0.06775, no rejecting hypothesis that data is drawn from normal.
+
+### 3.7.2 candidate models -----------------------------------------------------
+
+m.Gam <- glmmTMB(below_total ~ scale(AHM) * treatment + scale(pre_below_total) + meas_seq + (1|location/rep),
+                 family = Gamma(link="log"),
+                 data = C,
+                 REML = FALSE)
+
+m.logN <- glmmTMB(below_total ~ scale(AHM) * treatment + scale(pre_below_total) + meas_seq + (1 | location/rep),
+                  family = lognormal(link = "log"),
+                  data = C,
+                  REML = FALSE) #lognormal() better than gaussian w log link.
+
+m.twee <- glmmTMB(below_total ~ scale(AHM) * treatment + scale(pre_below_total) + meas_seq + (1 | location/rep),
+                  family = tweedie(link = "log"),
+                  data = C,
+                  REML = FALSE)
+
+### 3.7.3 validation ----
+# m.logN, m.Gam, m.twee
+
+performance::check_collinearity(m.twee, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # Gam looks cleaner/less outlier affected than logN
+
+sim.logN <- simulateResiduals(m.logN) 
+sim.Gam <- simulateResiduals(m.Gam)
+sim.twee <- simulateResiduals(m.twee) 
+
+plot(sim.twee) # All are satisfactory, gamma has biggest p values and flattest DHARMa vs predicted residuals. Ditching twee
+
+testCategorical(sim.logN, catPred = m.logN$frame$treatment) 
+testDispersion(sim.Gam) # logN is maybe a bit better
+testOutliers(sim.Gam) # Gam handles outliers better
+
+plotResiduals(sim.logN, m.logN$frame$`scale(AHM)`) #logN are significant.
+plotResiduals(sim.logN, m.logN$frame$`scale(pre_below_total)`) # Gam and logN is significant <- fix Gam
+
+### 3.7.4 Refit m.Gam with a sqrt term ----
+
+m.Gam.2 <- glmmTMB(below_total ~ scale(sqrt(AHM)) * treatment + scale(pre_below_total) + meas_seq + 
+                     (1|location/rep),
+                   family = Gamma(link="log"),
+                   data = C,
+                   REML = FALSE)
+
+sim.Gam <- simulateResiduals(m.Gam.2)
+plotResiduals(sim.Gam, m.Gam.2$frame$`scale(pre_below_total)`)
+
+### 3.7.5 model reduction and REML-fit ----
+
+attr(terms(m.Gam.2), "term.labels")
+
+View(
+  candidate_models_table(m.Gam.2, "scale(sqrt(AHM)):treatment", "scale(pre_below_total)","meas_seq")
+)
+
+below.total <- update(m.Gam.2, . ~ . - scale(sqrt(AHM)):treatment) # 3.49
+
+anova(m.Gam.2, below.total)
+
+summary(below.total)
+
+### 3.7.6 below_total carbon analysis ----
+
+# Marginal means averaged over distribution of AHM
+below_total.emm <- emmeans(below.total, ~ treatment)
+pairs(below.total.emm)
+
+pwpm(below.total.emm)
+
+# Marginal live_tree means by treatment at a *specific* AHM
+
+live.trees.emm <- emmeans(
+  live.trees.twee,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
+
 eff_size(shannon.tot.emm)
+
+## 3.8 Roots -------------------------------------------------------
+
+### 3.8.1 visualization ----
+boxplot(C$roots) 
+
+hist(C$roots, breaks=30) # right skew and upper outliers
+summary(C$roots) # zeros
+
+explore_variables(C, "roots", c("AHM","canopy", "retention", "pre_roots", "below_total", "ff", "soil_min", "live_trees", "total"))
+# Negative with AHM, fairly strong
+# Positive contribution to below_total and total
+# Positive correlation with pre_roots and live_trees
+# root C incr with retention (and canopy) slightly.
+
+ggplot(aes(x = AHM,
+           y = roots,
+           colour = meas_seq,
+           group = meas_seq),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) # noticeable decerase with AHM, both yr.
+
+car::vif(lm(roots ~ scale(AHM) * treatment + pre_roots, data = C), type = 'predictor') 
+
+# Evaluating log-transformation and gaussian distributions
+hist(log(C$roots), breaks=30)
+shapiro.test(log(C$roots)) # NA, hist is garbage. 
+
+### 3.8.2 candidate models -----------------------------------------------------
+#compatible is tweedie and ziGamma due to presence of zeros
+
+m.ziG <- glmmTMB(roots ~ scale(AHM) * treatment + scale(pre_roots) + meas_seq + (1|location/rep),
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 data = C,
+                 REML = FALSE)
+
+m.twee <- glmmTMB(roots ~ scale(AHM) * treatment + scale(pre_roots) + meas_seq + (1 | location/rep),
+                  family = tweedie(link = "log"),
+                  dispformula = ~ treatment,
+                  data = C,
+                  REML = FALSE)
+
+### 3.8.3 validation ----
+# m.ziG, m.twee
+
+performance::check_collinearity(m.ziG, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.ziG), breaks = 30, main = "Residual Distribution", col = "lightblue") # ziG looks a little less outlier-affected than logN
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee) # clear winner
+
+plot(sim.twee) # All are satisfactory, gamma has biggest p values and flattest DHARMa vs predicted residuals. Ditching twee
+
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # significant test for homogeneity of variances, ziG actually does better.
+testDispersion(sim.twee)
+testOutliers(sim.twee) 
+
+# Address the homog variance
+tapply(residuals(sim.twee, type = "response"), m.twee$frame$treatment, sd) # fix by varying the model dispersion parameter by treatment.
+
+### 3.8.4 model reduction and REML-fit ----
+
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee, "scale(AHM):treatment", "scale(pre_roots)", "meas_seq")
+)
+
+drop.interaction.meas <- update(m.twee, . ~ . - scale(AHM):treatment - meas_seq)
+drop.ineraction <- update(m.twee, . ~ . - scale(AHM):treatment)
+
+anova(drop.ineraction, drop.interaction.meas)
+
+roots <- glmmTMB(roots ~ scale(AHM) + treatment + scale(pre_roots) + (1 | location/rep),
+                 family = tweedie(link = "log"),
+                 dispformula = ~ treatment,
+                 data = C,
+                 REML = FALSE)
+
+anova(m.Gam.2, roots)
+
+summary(roots)
+
+### 3.8.6 roots carbon analysis ----
+
+# Marginal means averaged over distribution of AHM
+roots.emm <- emmeans(roots, ~ treatment)
+pairs(roots.emm)
+
+pwpm(roots.emm)
+
+# Marginal roots means by treatment at a *specific* AHM
+
+roots.emm <- emmeans(
+  roots,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
+
+eff_size(roots.emm)
+
+
+## 3.9 Forest Floor -------------------------------------------------------
+
+### 3.9.1 visualization ----
+boxplot(C$ff) 
+
+hist(C$ff, breaks=30) # moderate right skew and upper outliers
+summary(C$ff) # zeros
+
+explore_variables(C, "ff", c("AHM","canopy", "retention", "pre_ff", "below_total", "roots", "soil_min", "live_trees", "total"))
+# Very correlated with live_tree carbon, total. Levels off with total below C. Negative with AHM, U-shaped retention relationship.
+
+ggplot(aes(x = AHM,
+           y = ff,
+           colour = treatment,
+           group = treatment),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) + # noticeable decerase with AHM, yr 3.
+  scale_colour_viridis_d(option = "cividis") # control declines massivley with AHM
+  
+car::vif(lm(ff ~ scale(AHM) * treatment + pre_ff, data = C), type = 'predictor') 
+
+# Evaluating log-transformation and gaussian distributions
+hist(log(C$ff), breaks=30)
+shapiro.test(log(C$ff)) # NA, hist is garbage. 
+
+### 3.9.2 candidate models -----------------------------------------------------
+#compatible is tweedie and ziGamma due to presence of zeros
+
+m.ziG <- glmmTMB(ff ~ scale(AHM) * treatment + scale(pre_ff) + meas_seq + (1|location/rep),
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 data = C,
+                 REML = FALSE)
+
+m.twee <- glmmTMB(ff ~ scale(AHM) * treatment + scale(pre_ff) + meas_seq + (1 | location/rep),
+                  family = tweedie(link = "log"),
+                  data = C,
+                  REML = FALSE)
+
+
+m.Gam <- glmmTMB((ff + 0.001) ~ scale(AHM) * treatment + scale(pre_ff) + meas_seq + (1|location/rep),
+                 family = Gamma(link="log"),
+                 data = C,
+                 REML = FALSE)
+
+
+m.logN <- glmmTMB((ff + 0.001) ~ scale(AHM) * treatment + scale(pre_ff) + meas_seq + (1|location/rep),
+                 family = lognormal(),
+                 ziformula = ~ 1,
+                 data = C,
+                 REML = FALSE)
+
+
+
+### 3.9.3 validation ----
+# m.ziG, m.twee, m.Gam, m.logN
+
+performance::check_collinearity(m.twee, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # ziG and twee look the best.
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
+sim.Gam <- simulateResiduals(m.Gam)
+sim.logN <- simulateResiduals(m.logN) # by far the worst
+
+plot(sim.logN)
+
+
+testCategorical(sim.Gam, catPred = m.Gam$frame$treatment) # significant test for homogeneity of variances, ziG actually does better.
+testDispersion(sim.Gam) # Gam has the lowest pvalue
+testOutliers(sim.Gam) 
+
+# Selecting tweedie because it makes the most conceptual sense.
+
+### 3.9.4 model reduction and REML-fit ----
+
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee, "scale(AHM):treatment", "scale(pre_ff)", "meas_seq")
+)
+
+anova(m.twee, ff) # good support for ditching interaction
+
+ff <- glmmTMB(ff ~ scale(AHM) + treatment + scale(pre_ff) + meas_seq + (1 | location/rep),
+                 family = tweedie(link = "log"),
+                 data = C,
+                 REML = FALSE)
+
+anova(m.Gam.2, ff)
+
+summary(ff)
+
+
+### test model without JP rep 1 & 2 controls (they don't make too much a difference on raw data with lm slopes)
+C %>% filter(!(location == "JP" & treatment == "control" & rep %in% c(1, 2)))
+
+### 3.9.6 ff carbon analysis ----
+
+# Marginal means averaged over distribution of AHM
+ff.emm <- emmeans(ff, ~ treatment)
+pairs(ff.emm)
+
+pwpm(ff.emm)
+
+# Marginal ff means by treatment at a *specific* AHM
+
+ff.emm <- emmeans(
+  ff,
+  ~ treatment | AHM,
+  at = list(AHM = c(20, 30, 40))
+)
+
+eff_size(ff.emm)
+
+
+
+
+
+
+## 3.10 Mineral soil -----------------------------------------------------------
+
+### 3.10.1 visualization ----
+boxplot(C$soil_min) 
+
+hist(C$soil_min, breaks=30) # right skew and upper outliers...log normal or gamma?
+summary(C$soil_min) # one zero
+
+explore_variables(C, "soil_min", c("AHM","canopy", "retention", "pre_soil_min", "below_total", "roots", "ff", "live_trees", "total"))
+# Virtually no correlation with forest floor. Or anything except below_total really.
+
+ggplot(aes(x = AHM,
+           y = soil_min,
+           colour = meas_seq,
+           group = meas_seq),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) + # rough decrease with AHM; year 2 more than 1; 30% has the least soil_min/AHM slope. clearcut the most.
+  scale_colour_viridis_d(option = "cividis") 
+
+car::vif(lm(soil_min ~ scale(AHM) * treatment + pre_soil_min, data = C), type = 'predictor') 
+
+### 3.10.2 candidate models -----------------------------------------------------
+# compatible is tweedie and ziGamma due to presence of zeros
+
+m.Gam <- glmmTMB(soil_min ~ scale(AHM) * treatment + scale(pre_soil_min) + meas_seq + (1|location/rep),
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 data = C,
+                 REML = FALSE)
+
+m.twee <- glmmTMB(soil_min ~ scale(AHM) * treatment + scale(pre_soil_min) + meas_seq + (1 | location/rep),
+                  family = tweedie(link = "log"),
+                  data = C,
+                  REML = FALSE) # twee struggling to converge
+
+### 3.10.3 validation ----
+# m.ziG, m.twee
+
+performance::check_collinearity(m.twee, interaction = FALSE)
+
+# linear residuals examination:
+hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # ziG and twee look the best.
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
+sim.Gam <- simulateResiduals(m.Gam)
+sim.logN <- simulateResiduals(m.logN) # by far the worst
+
+plot(sim.logN)
+
+
+testCategorical(sim.Gam, catPred = m.Gam$frame$treatment) # significant test for homogeneity of variances, ziG actually does better.
+testDispersion(sim.Gam) # Gam has the lowest pvalue
+testOutliers(sim.Gam) 
+
+# Selecting tweedie because it makes the most conceptual sense.
+
+### 3.10.4 model reduction and REML-fit ----
+
+attr(terms(m.twee), "term.labels")
+
+View(
+  candidate_models_table(m.twee, "scale(AHM):treatment", "scale(pre_soil_min)", "meas_seq")
+)
+
+anova(m.twee, soil.min) # good support for ditching interaction
+
+soil.min <- glmmTMB(soil_min ~ scale(AHM) + treatment + scale(pre_soil_min) + meas_seq + (1 | location/rep),
+              family = tweedie(link = "log"),
+              data = C,
+              REML = FALSE)
+
+anova(m.Gam.2, soil.min)
+
+summary(soil.min)
