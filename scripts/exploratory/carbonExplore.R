@@ -489,3 +489,15 @@ write_csv(
   
   file = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/oddities/minSoil.csv"
 )
+
+
+# 6. Double checking ff and mineral soil zeros and sig-figs -----------------------
+ #' NFI 2502004 has 0 in ff, the only plot
+ #' 
+ #' 
+
+## 6.1 Sig figs
+View(
+  filter(carbon, nchar(gsub("\\.|-", "", as.character(soil_min_15))) == 2)
+)
+

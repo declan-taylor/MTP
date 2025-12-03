@@ -93,21 +93,29 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   
 # 1.1 Group the carbon data by reservoir ---------------------------------------
 
+# NA management: only situaations where there are numbers involved should NA be
+# treated as 0. Helper function to define this:
+
+sum_or_na <- function(...) {
+  x <- c(...)
+  if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
+}
+
 groupedC <- carbon %>%
- 
+  
   # Sum the reservoirs
   summarise(retention = retention,
             canopy = canopy,
             AHM = AHM,
-            roots = sum(liveRoot_lrg, liveRoot_sm, stumpRoot, na.rm = TRUE),
-            soil_min = sum(soil_min_15, soil_min_35, soil_min_55, na.rm = TRUE),
+            roots = sum_or_na(liveRoot_lrg, liveRoot_sm, stumpRoot),
+            soil_min = sum_or_na(soil_min_15, soil_min_35, soil_min_55),
             ff = ff,
-            debris = sum(cwd, swd, fwd, na.rm = TRUE),
-            understory = sum(bryoid, herb, shrub_lrg, shrub_sm, na.rm = TRUE),
-            live_trees = sum(liveTree_lrg, liveTree_sm, na.rm = TRUE),
-            dead_trees = sum(stump, deadTree_sm, deadTree_lrg, na.rm = TRUE),
+            debris = sum_or_na(cwd, swd, fwd),
+            understory = sum_or_na(bryoid, herb, shrub_lrg, shrub_sm),
+            live_trees = sum_or_na(liveTree_lrg, liveTree_sm),
+            dead_trees = sum_or_na(stump, deadTree_sm, deadTree_lrg),
             .by = c(location, treatment, rep, NFI_id, year, meas_seq))%>%
   rowwise() %>%
-  mutate(above_total = sum(dead_trees, live_trees, understory, debris, na.rm = TRUE),
-         below_total = sum(ff, soil_min, roots, na.rm = TRUE),
-         total = above_total + below_total)
+  mutate(above_total = sum_or_na(dead_trees, live_trees, understory, debris),
+         below_total = sum_or_na(ff, soil_min, roots),
+         total = sum_or_na(above_total, below_total))
