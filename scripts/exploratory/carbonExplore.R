@@ -501,3 +501,58 @@ View(
   filter(carbon, nchar(gsub("\\.|-", "", as.character(soil_min_15))) == 2)
 )
 
+
+# 7. Examining 30% trend in above.total glmm --------------------------------------------
+
+#' The model trends up in 30% right at the end
+
+ggplot(data = C,
+       aes(x = AHM,
+           y = above_total))+
+  geom_smooth(aes(fill = year),
+              colour = "grey80",
+              alpha = 0.2)+
+  geom_point(aes(colour = year,
+                 shape = year,
+                 group = NFI_id))+
+  scale_colour_viridis_d(option = "cividis") +
+  scale_fill_viridis_d(option = "cividis") +
+  facet_grid(treatment ~ .,
+             scales = "free_y") +
+  labs(y = "Total Aboveground carbon",
+       x = "AHM (increasing aridity ->)")+
+  theme_bw() + 
+  theme_MTPemm()
+
+ggplot(data = groupedC %>%
+  ungroup() %>%
+  filter(treatment == "30% retention" & year != "pre-logging") %>%
+  summarise(above_total = mean(above_total),
+                               .by = c(AHM, location, treatment, year)),
+  aes(x = AHM, y = above_total))+
+  scale_colour_viridis_d(option = "cividis") +
+  geom_point(aes(colour = location,
+                 shape = year)) +
+  labs(y = "Total Aboveground carbon",
+       x = "AHM (increasing aridity ->)",
+       tag = "30% retention")+
+  theme_MTPemm()
+
+
+boxplot((filter(C, treatment == "30% retention"))$above_total) # some outliers, one particularly high, but real.
+hist((filter(C, treatment == "30% retention"))$above_total, breaks=60)
+summary((filter(C, treatment == "30% retention"))$above_total) # no zeroes
+
+
+# Examining aboveground without the huge tree at MK
+
+above.total.outlier <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
+                               #+ meas_seq 
+                               + (1 | location/rep),
+                               family = Gamma(link="log"),
+                               dispformula = ~ treatment,
+                               data = (filter(C, NFI_id != 2504001)))
+
+AHM_treatment_figure(above.total.outlier, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total.outlier, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+
+
