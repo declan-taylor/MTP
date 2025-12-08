@@ -113,11 +113,6 @@ veg <- bind_rows(veg2017_2021
       NFI_id == 2507005 ~ "60% retention",
       .default = str_to_lower(treatment)),
     
-    # Fixed mixed up sequence-year matches
-    meas_seq = case_when(
-      location == "RF" & meas_seq == 0 & grepl("2018", date) ~ 1,
-      .default = meas_seq),
-    
     # Replacing trees in the D layer with germinant conifer status.
     vegGroup = case_when(
       EC_id == "D" & vegGroup == "TREE" ~ "GERMINANT",
