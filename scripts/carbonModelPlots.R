@@ -32,8 +32,10 @@ scale_trt_green <- function(scale = c("colour", "fill")) {
   
   out <- list()
   
-  if ("colour" %in% scale) {out <- c(out, scale_color_manual(values = values))}
-  if ("fill" %in% scale) {out <- c(out, scale_fill_manual(values = values))}
+  if ("colour" %in% scale) {out <- c(out, scale_color_manual(name = "treatment",
+                                                             values = values))}
+  if ("fill" %in% scale) {out <- c(out, scale_fill_manual(name = "treatment",
+                                                          values = values))}
   
   out
 }
@@ -48,26 +50,40 @@ AHM_treatment_figure <- function(model, C_pool_name, plot_letter){
   response_pool <- gsub("\\.", "_",
                         deparse(substitute(model)))
   
+  C <- filter(C, treatment != "control")
   C$year <- droplevels(C$year)
   
-  sjPlot::plot_model(model, type = "pred", 
+  sjPlot::plot_model(model, 
+                     type = "pred", bias_correction = TRUE,
                    terms = c("AHM [all]", "treatment", "year"),
                    legend.title = "",
                    alpha = 0.1) +
   
   geom_point(data = C,
-               aes(x = AHM, y = get(response_pool), colour = treatment), 
+               aes(x = AHM, y = get(response_pool), 
+                   colour = treatment,
+                   shape = treatment), 
              inherit.aes = FALSE, size = 0.5) +
+    #facet_wrap( ~ year) +
+
   
   scale_trt_green("colour") +
+    scale_shape_manual(
+      name   = "treatment",
+      values = c(
+        "clearcut"       = 16,
+        "seed tree"      = 17,
+        "30% retention"  = 15,
+        "60% retention"  = 4)) +
   labs(x = "Annual Heat Moisture Index", 
        y = bquote("Predicted " * .(C_pool_name) * " (Mg ha"^-1 * ")"),
        title = NULL,
        tag = plot_letter) +
   theme_MTPemm() +
   theme(legend.position = "top",
-                #legend.text = element_text(size = 17),
-                legend.key = element_rect(fill = NA, color = NA))
+        legend.text = element_text(size = 17),
+        strip.text = element_text(size = 17),
+        legend.key = element_rect(fill = NA, color = NA))
 }
 
 ## 2.2 emtrends: AHM slopes by trt level ---------------------------------------
@@ -224,7 +240,94 @@ model_means <- function(model, facet_yrs = c("split", "combine"), C_pool_name, f
   p
 }
 
-## 3.2 model coefficients plot  ----------
+## 3.2 model means boxplot  -------------------------------------------------------
+
+mod_means_simpleBox <- function(model){
+  response_pool <- gsub("\\.", "_",
+                        deparse(substitute(model)))
+  
+  if (!is.null(fig_letter)) {
+    fig_letter <- paste0(fig_letter, ". ")
+  }
+  
+  ### If we are faceting by year
+  if (facet_yrs == "split") {rhs = "treatment * year"}
+  if (facet_yrs == "combine") {rhs = "treatment"}
+  
+##### Data prep
+  emm_df <- as.data.frame(
+    emmeans(model, as.formula(paste("~", rhs)),
+            type = "response",
+            mode = "latent")
+  ) %>%
+    # Universalizing CI nomenclature across model types
+    rename_with(~ "lower.CL", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
+    rename_with(~ "upper.CL", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>% # asymp because intervals are back-transformed via link
+    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response"))) # response because the marginal mean gets back-transformed through the link function
+  
+  # Get em_pairs for computing p-values
+  emm_pairs <- as.data.frame(pairs(
+    emmeans(model, as.formula(paste("~", rhs)),
+            type = "response",
+            mode = "latent"))) %>%
+    separate(contrast, into = c("group1", "group2"), sep = c(" - | \\/ ")) |>
+    mutate(y.position = seq(max(as.numeric(factor(emm_df$treatment))) + 0.5, 
+                            length.out = n(), 
+                            by = 0.3),
+           p.value = round(p.value, 3)) # adjust spacing as needed
+  
+  
+##### The plot
+  ggplot(data = emm_df, aes(x = treatment, y = emmean, group = treatment)) +
+    # Plot modelled means with CIs
+    geom_boxplot(
+      aes(ymin = lower.CL,
+          lower = emmean - SE,
+          middle = emmean,
+          upper = emmean + SE,
+          ymax = upper.CL,
+          colour = treatment,
+          fill = treatment),
+      stat = "identity",
+      width = 0.4
+    )
+    geom_pointrange(data = emm_df,
+                    aes(x = emmean, 
+                        y = treatment, 
+                        xmin = lower, 
+                        xmax = upper,
+                        colour = treatment),
+                    position = position_dodge(width = 0.5),
+                    size = 1.2) +
+    
+    scale_trt_green("colour") +
+    
+    # Flip coordinates for vertical layout
+    coord_flip() +
+    
+    # Labels
+    labs(x = bquote(.(C_pool_name) ~ "(marginal mean; Mg ha"^-1*")")) +
+    scale_y_discrete(guide = guide_axis(angle = 30)) +
+    #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
+    theme_MTPemm(12) +
+    theme(axis.title.x = element_blank(),
+          axis.text.x = element_text(colour = "black"),
+          plot.title = element_text(face = "bold"),
+          legend.position = "none")
+  
+  if (facet_yrs == "split") {p <- p + 
+    facet_wrap(~ year) +
+    #labeller = labeller(
+    #   meas_seq = c(
+    #     "1" = "1 year post-harvest",
+    #     "2" = "3 years post-harvest"))) +
+    theme(strip.text = element_text(face = "bold"))
+  }
+  
+  p
+}
+
+## 3.3 model coefficients plot  -------------------------------------------------------
 
 model_coeffs <- function(model){
   
@@ -273,7 +376,7 @@ model_coeffs <- function(model){
 
 # 3. Between years plot ------------
 
-model_mean_recovery <- function(model){
+model_mean_recovery <- function(model, C_pool_name){
   emm_df <- as.data.frame(
     emmeans(model, ~ year * treatment,
             type = "response",
@@ -305,8 +408,16 @@ model_mean_recovery <- function(model){
       #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
       
       scale_trt_green("colour") +
+    scale_trt_green("colour") +
+    scale_shape_manual(
+      name   = "treatment",
+      values = c(
+        "clearcut"       = 16,
+        "seed tree"      = 17,
+        "30% retention"  = 15,
+        "60% retention"  = 4)) +
       labs(x = "Interval since harvest",
-           y = paste(C_pool_name, "C marginal mean"),
+           y = paste(C_pool_name, "marginal mean"),
            colour = "Treatment",
            shape = "Treatment") +
       theme_MTPemm(12)
@@ -318,8 +429,13 @@ model_mean_recovery <- function(model){
 # X. Compound figure arrangements ----------------------------------------------
 
 AHM_treatment_figure(m.Gam, "(a)")
-# Total
-AHM_treatment_figure(m.Gam, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+
+# Make a function for saving Thomson-style plot
+a <- AHM_treatment_figure(above.total, "Aboveground C", "(a)") + theme(aspect.ratio = 2) 
+b <- AHM_ret_interaction(above.total, "(b)") + theme(aspect.ratio = 0.3)
+c <- model_mean_recovery(above.total, "Aboveground C") + theme(#legend.position = "none",
+                                                     aspect.ratio = 0.4)
+a + b + c + patchwork::plot_layout(ncol = 1) # export 1000x1600px
 
 # Aboveground Total C
 AHM_treatment_figure(above.total, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
@@ -330,5 +446,5 @@ above.total.margMeans + above.total.dw
 ggsave("above_total_IRR_2.jpeg", scale = 1.5,
        path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
 
-ggsave("above_total_withoutOutlier.jpeg", scale = 2, units = "px",
+ggsave("aboveC_facet_years.jpeg", scale = 1.8, units = "px",
        path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")

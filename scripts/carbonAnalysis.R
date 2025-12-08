@@ -20,7 +20,6 @@
 
 library(gt)
 library(glmmTMB)
-library(splines)
 library(DHARMa)
 library(emmeans)
 
@@ -61,6 +60,7 @@ source("./scripts/carbonData.R")
 #  ——————————————---------------------------------------------------------------
 # 2. Carbon tables  -----------------------------------------------------------
 
+# Setup to build tables (below)
 modTotalTable <- function(tabl, C_pool){  
   tabl %>%
   # change treatment names
@@ -184,7 +184,7 @@ belowComp_table <-
 
 gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
 #  ——————————————---------------------------------------------------------------
-# 3. Response var C models  -----------------------------------------------------------
+# 3. Base C models by pool  -----------------------------------------------------------
 
 ## Prep data for models ----
 # Separate the pre-treatment values to their own-columns.
@@ -391,7 +391,8 @@ live.trees.emm <- emmeans(
 ### 3.2.1 visualization ----
 boxplot(C$above_total) # some outliers, one particularly high, but real.
 
-hist(C$above_total, breaks=30) # very zero inflated. data's whack.
+hist(C$above_total, breaks=30) # very right skewed. data's whack.
+summary(C$above_total) #no-zeroes
 
 explore_variables(C, "above_total", c("AHM","canopy", "retention", "pre_above_total", "live_trees", "ff", "dead_trees", "understory", "debris"))
 # Likely in large part driven by the live trees.
@@ -409,12 +410,11 @@ performance::check_collinearity(lm(above_total ~ scale(AHM) * treatment + pre_ab
 
 ### 3.2.2 candidate models -----------------------------------------------------
 
-# Gamma + ZI
-m.ziG <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) + 
+m.Gam <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) + 
                        meas_seq + (1|location/rep),
                  family = Gamma(link="log"),
+                 dispformula = ~ treatment,
                  data = C,
-                 ziformula = ~ 1,
                  REML = FALSE)
 
 # Log normal (gaussian w log-link)
@@ -430,42 +430,45 @@ m.logN <- glmmTMB(above_total_shift ~ scale(AHM) * treatment + scale(pre_above_t
 m.twee <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
                            + meas_seq + (1 | location/rep),
                            family = tweedie(link="log"),
+                  dispformula = ~ treatment,
                            data = C,
                            REML = FALSE)
 
 ### 3.2.3 validation ----
-#m.twee, m.logN, m.ziG
+#m.twee, m.logN, m.Gam
 
 performance::check_collinearity(m.twee, interaction = FALSE)
 
 # linear residuals examination:
-hist(resid(m.ziG), breaks = 30, main = "Residual Distribution", col = "lightblue")
+hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee has very thin tails
 
 sim.twee <- simulateResiduals(m.twee)
-sim.ziG <- simulateResiduals(m.ziG)
+sim.Gam <- simulateResiduals(m.Gam)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.logN) # tweedie is best of the three
+plot(sim.twee) # tweedie is best of the three
 
-testCategorical(sim.twee, catPred = live.trees.twee$frame$treatment) #logN fails
-testDispersion(sim.logN) # logN best, ziG worst
-testOutliers(sim.logN)
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) #logN fails
+testDispersion(sim.Gam) # logN best, ziG worst
+testOutliers(sim.twee)
 
 ### 3.2.4 model reduction ----
 
-attr(terms(m.twee), "term.labels")
+attr(terms(m.Gam), "term.labels")
 
 View(
-  candidate_models_table(m.twee,
+  candidate_models_table(m.Gam,
                          "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
   ) #full and drop.meas are indistinguishable.
 
 above.total <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
-                       + meas_seq + (1 | location/rep),
-                       family = tweedie(link="log"),
+                       #+ meas_seq 
+                       + (1 | location/rep),
+                       family = Gamma(link="log"),
+                       dispformula = ~ treatment,
                        data = C)
 
-anova(m.twee, above.total, test = "LRT") # p-value = 0.07. Weak, non-significant support for meas_seq.
+anova(above.total, m.Gam, test = "LRT") # p-value = 0.1689; no support for meas_seq.
 
 summary(above.total)
 
@@ -571,7 +574,7 @@ View(
                          "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
 )
 
-live.trees <- glmmTMB(live_trees ~ scale(AHM) * treatment + scale(pre_live_trees) + (1 | location/rep),
+live.trees <- glmmTMB(live_trees ~ scale(AHM) * treatment * meas_seq + scale(pre_live_trees) + (1 | location/rep),
                            family = tweedie(link="log"),
                            data = C)
 
@@ -630,22 +633,19 @@ car::vif(lm(dead_trees ~ scale(AHM) * treatment + pre_dead_trees, data = C), typ
 
 ### 3.4.2 candidate models -----------------------------------------------------
 
-m.ziG <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
-                   (1|location/rep),
+m.ziG <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.logN <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq +
-                    (1 | location/rep),
+m.logN <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
                   data = C,
                   family = lognormal(link = "log"),
                   ziformula = ~ 1,
                   REML = FALSE)
 
-m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + meas_seq + 
-                    (1 | location/rep),
+m.twee <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
                   family = tweedie(),
                   data = C,
                   REML = FALSE)
@@ -654,19 +654,19 @@ m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + scale(pre_dead_trees) + 
 # m.logN, m.ziG, m.twee
 
 # linear residuals examination:
-hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # logN looks the best, the other two are outlier-affected.
+hist(resid(m.ziG), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee is underdispersed, logN right skewed.
 
 sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.twee) # mGam the best
+plot(sim.logN) # ziG and logN
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # same
-testDispersion(sim.ziG) # twee
-testOutliers(sim.twee) # same same
+testCategorical(sim.ziG, catPred = m.ziG$frame$treatment) # twee: w/in group deviations significant| logN: fails both | ziG: passes both
+testDispersion(sim.logN) # all bad but fine
+testOutliers(sim.ziG) # twee perfect, ziG good
 
-# Go with twee as it better suits glmm philosophy.
+# Go with ziG, it is the best
 
 ### 3.4.4 model reduction ----
 
@@ -1386,3 +1386,49 @@ soil.min <- glmmTMB(soil_min ~ scale(AHM) + treatment + scale(pre_soil_min) + me
 anova(m.Gam.2, soil.min)
 
 summary(soil.min)
+
+# 4. Base C models (by pool) output tables --------------------------------------------
+
+sjPlot::tab_model(total, above.total, below.total, transform = "exp")
+sjPlot::tab_model(above.total, live.trees, dead.trees, understory, debris, transform = "exp",
+                  pred_labels = c(
+                    "(Intercept)",
+                    
+                    # AHM terms across models
+                    "AHM (scaled)",                     # models with scale(AHM)
+                    "sqrt(AHM) (scaled)",               # understory model only
+                    "AHM² (scaled)",                    # debris model only: scale((AHM)^2)
+                    
+                    # Treatment levels
+                    "Seed tree",
+                    "30% retention",
+                    "60% retention",
+                    "Control",
+                    
+                    # Pre-response covariates (each model has a different one)
+                    "Pre above-total (scaled)",
+                    "Pre live trees (scaled)",
+                    "Pre dead trees (scaled)",
+                    "Pre understory (log-transformed, scaled)",
+                    "Pre debris (scaled)",
+                    
+                    # Measurement sequence
+                    "Measurement sequence [2]",
+                    
+                    # Interactions with linear AHM (for first 4 models)
+                    "AHM × seed tree",
+                    "AHM × 30% retention",
+                    "AHM × 60% retention",
+                    "AHM × control",
+                    
+                    # Debris model interactions using AHM²
+                    "AHM² × seed tree",
+                    "AHM² × 30% retention",
+                    "AHM² × 60% retention",
+                    "AHM² × control"
+                  )
+)
+
+sjPlot::tab_model(below.total, roots, forest.floor, soil.min, transform = "exp")
+
+

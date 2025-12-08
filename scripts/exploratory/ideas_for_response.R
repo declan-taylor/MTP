@@ -13,9 +13,19 @@ above.total <- glmmTMB(above_total ~ scale(AHM) * treatment * meas_seq + scale(p
                        data = filter(C, treatment != "control"))
 #'The model's won't converge on a three-way interaction very easily. Thomson and
 #'I talked about going this route and came to the "+" fixed effect as a result.
-#'
 
-# 1. Calculate Recovery -------------------------------------------------------------
+# 1. Models with year interaction ----------------------------------------------
+
+total <- glmmTMB(total ~ year * scale(AHM) * treatment + scale(pre_total) + (1|location),
+                 family = Gamma(link="log"),
+                 data = filter(C, treatment != "control"),
+                 REML = FALSE)
+
+### see year_interaction_C_models.R!!!
+
+
+
+# 2. Calculate Recovery --------------------------------------------------------
     #' as an annualized subtraction, resistant to small changes in small pools yr 3 - yr 1. Divided by Δy.
     #' In these scenarios, we will need to again drop the controls because there is no year 1.
 
@@ -157,113 +167,6 @@ live.trees.emm <- emmeans(
   ~ treatment | AHM,
   at = list(AHM = c(20, 30, 40))
 )
-
-
-## 2.2 Aboveground total  -------------------------------------------------------------
-
-### 2.2.1 visualization ----
-boxplot(deltaC$above_total) # some outliers, one particularly low, but real.
-
-hist(log(deltaC$above_total), breaks=30) # very left skewed.
-summary(deltaC$above_total) #no-zeroes, large negative numbers
-
-explore_variables(deltaC, "above_total", c("AHM","canopy", "retention", "pre_above_total", "live_trees", "ff", "dead_trees", "understory", "debris"))
-# Likely in large part driven by the live trees.
-
-ggplot(aes(x = AHM,
-           y = above_total,
-           colour = meas_seq,
-           group = meas_seq),
-       data = deltaC)+
-  geom_point()+
-  geom_smooth(method = "lm",
-              se = FALSE)
-
-performance::check_collinearity(lm(above_total ~ scale(AHM) * treatment + pre_above_total, data = deltaC), type = 'predictor') # nothing > 2.
-
-### 2.2.2 candidate models -----------------------------------------------------
-
-m.Gam <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) + 
-                   meas_seq + (1|location/rep),
-                 family = Gamma(link="log"),
-                 dispformula = ~ treatment,
-                 data = deltaC,
-                 REML = FALSE)
-
-# Log normal (gaussian w log-link)
-deltaC$above_total_shift <- deltaC$above_total + 0.001
-
-m.logN <- glmmTMB(above_total_shift ~ scale(AHM) * treatment + scale(pre_above_total) +
-                    meas_seq + (1 | location/rep),
-                  family = gaussian(link="log"),
-                  data = deltaC,
-                  REML = FALSE)
-
-# Tweedie
-m.twee <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
-                  + meas_seq + (1 | location/rep),
-                  family = tweedie(link="log"),
-                  dispformula = ~ treatment,
-                  data = deltaC,
-                  REML = FALSE)
-
-### 2.2.3 validation ----
-#m.twee, m.logN, m.Gam
-
-performance::check_collinearity(m.twee, interaction = FALSE)
-
-# linear residuals examination:
-hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee has very thin tails
-
-sim.twee <- simulateResiduals(m.twee)
-sim.Gam <- simulateResiduals(m.Gam)
-sim.logN <- simulateResiduals(m.logN)
-
-plot(sim.twee) # tweedie is best of the three
-
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) #logN fails
-testDispersion(sim.Gam) # logN best, ziG worst
-testOutliers(sim.twee)
-
-### 2.2.4 model reduction ----
-
-attr(terms(m.Gam), "term.labels")
-
-View(
-  candidate_models_table(m.Gam,
-                         "scale(AHM):treatment", "scale(pre_above_total)", "meas_seq")
-) #full and drop.meas are indistinguishable.
-
-above.total <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_above_total) 
-                       #+ meas_seq 
-                       + (1 | location/rep),
-                       family = Gamma(link="log"),
-                       dispformula = ~ treatment,
-                       data = deltaC)
-
-anova(above.total, m.Gam, test = "LRT") # p-value = 0.1689; no support for meas_seq.
-
-summary(above.total)
-
-### 2.2.5 above_total analysis ----
-
-# Marginal means averaged over distribution of AHM
-above.total.emm <- emmeans(above.total, ~ treatment)
-pairs(above.total.emm)
-
-pwpm(above.total.emm)
-
-# Marginal live_tree means by treatment at a *specific* AHM
-
-live.trees.emm <- emmeans(
-  live.trees.twee,
-  ~ treatment | AHM,
-  at = list(AHM = c(20, 30, 40))
-)
-
-
-
-(filter(deltaC, above_total < -100))$NFI_id
 
 
 
