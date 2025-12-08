@@ -12,60 +12,8 @@ geom_segment( aes(x= Species,
               size = 0.6, 
               linetype = "dashed")
 
-# 1. AHM x C by treatment & interaction plots ------------------------------------------------------
-
-#' Showing how the linear predictor of treatment on C_resevoir varies across levels of AHM
-#' 
-
-AHM_treatment_figure <- function(model, plot_letter){
-  sjPlot::plot_model(model, type = "pred", 
-                   terms = c("AHM [all]", "treatment"),
-                   legend.title = "",
-                   alpha = 0.1) +
-  
-  scale_colour_manual(values = c("red4", "green4", "yellow2",  "blue2", "black")) +
-  scale_fill_manual(values = c("red4", "green4", "yellow2",  "blue2", "black")) +
-  #scale_color_manual(values = c("#A8E6A3", "#6BBF59", "#3E8E3A", "#556B2F", "#1B5E20")) +
-  #scale_fill_manual(values = c("#A8E6A3", "#6BBF59", "#3E8E3A", "#556B2F", "#1B5E20"))+
-  
-  geom_point(data = C, mapping = aes(x = AHM, y = above_total), 
-             inherit.aes = FALSE, size = 0.5) +
-  
-  labs(x = "Annual Heat Moisture Index", 
-       y = bquote("Predicted Above-ground Carbon (Mg ha" ^"-1" * ")"),
-       title = NULL,
-       tag = plot_letter) +
-  theme_MTPemm() +
-  theme(legend.position = "top",
-                legend.text = element_text(size = 17),
-                legend.key = element_rect(fill = NA, color = NA))
-}
-
-interaction_slope_figure <- function(model, plot_letter){
-  plot(emtrends(model, ~ treatment, var = "AHM", adjust = "bonferroni")) +
-  
-  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.3, colour = "black") +
-  
-  # Significance labels
-  geom_text(aes(label = c("", ".  ", "**", "", "")), hjust = 1.5, 
-            vjust = -1,
-            size = 5,
-            family = "Times") +
-  
-  # Trend values
-  geom_text(aes(label = round(c(0.01655, 0.02351, 0.05844, 0.00695, -0.01354), 3), hjust = -0.3),
-            size = 5,
-            family = "Times") +
-  
-  coord_flip()+
-  
-  labs(x = "AHM - Retention Interaction Slope", 
-       y = "",
-       title = NULL,
-       tag = plot_letter) +
-  theme_MTPemm()
-}
-
+# 1. Setup ---------------------------------------------------------------------
+## 1.1 Thomson's universal serif theme -----------------------------------------
 theme_MTPemm <- function(base_size = 15, base_family = "Times") {
   theme(
     panel.background = element_rect(fill = "white", colour = "black", linewidth = 0.75),
@@ -76,54 +24,152 @@ theme_MTPemm <- function(base_size = 15, base_family = "Times") {
     text       = element_text(family = base_family)
   )
 }
+
+## 1.2
+scale_trt_green <- function(scale = c("colour", "fill")) {
   
-AHM_treatment_figure()
-# Total
-AHM_treatment_figure(total, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+  values <- c("#A8E6A3", "#6BBF59", "#3E8E3A", "#1B5E20")
+  
+  out <- list()
+  
+  if ("colour" %in% scale) {out <- c(out, scale_color_manual(values = values))}
+  if ("fill" %in% scale) {out <- c(out, scale_fill_manual(values = values))}
+  
+  out
+}
 
-# Aboveground Total C
-AHM_treatment_figure(above.total, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
 
-# Veg style plot
-above.total.margMeans + above.total.dw
+# 2. AHM x C by treatment & interaction plots ------------------------------------------------------
 
-ggsave("above_total_IRR_2.jpeg", scale = 1.5,
-       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
- 
-ggsave("above_total_withoutOutlier.jpeg", scale = 2, units = "px",
-       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+## 2.1 sjPlot: C-AHM slopes by treatment -----------------------------------------------
 
- # 3. Veg style plot ------------------------------------------------------------------
+AHM_treatment_figure <- function(model, C_pool_name, plot_letter){
+  
+  response_pool <- gsub("\\.", "_",
+                        deparse(substitute(model)))
+  
+  C$year <- droplevels(C$year)
+  
+  sjPlot::plot_model(model, type = "pred", 
+                   terms = c("AHM [all]", "treatment", "year"),
+                   legend.title = "",
+                   alpha = 0.1) +
+  
+  geom_point(data = C,
+               aes(x = AHM, y = get(response_pool), colour = treatment), 
+             inherit.aes = FALSE, size = 0.5) +
+  
+  scale_trt_green("colour") +
+  labs(x = "Annual Heat Moisture Index", 
+       y = bquote("Predicted " * .(C_pool_name) * " (Mg ha"^-1 * ")"),
+       title = NULL,
+       tag = plot_letter) +
+  theme_MTPemm() +
+  theme(legend.position = "top",
+                #legend.text = element_text(size = 17),
+                legend.key = element_rect(fill = NA, color = NA))
+}
 
-## 2.1 model means plot  ----------
+## 2.2 emtrends: AHM slopes by trt level ---------------------------------------
+AHM_ret_interaction <- function(model, plot_letter){
+  
+  # Create a dataframe with paired emtrends
+  emtrends_df <- as.data.frame(
+    emtrends(m.Gam,
+             specs = ~ year * treatment,
+             var = "AHM",
+             adjust = "bonferroni")) %>%
+    mutate(
+      treatment_f = factor(treatment,
+                           levels = unique(treatment)),
+      # small horizontal offset for pairing
+      x = as.numeric(treatment_f) +
+        ifelse(year == 1, -0.15, +0.15)
+    )
+  
+  ggplot(emtrends_df, aes(x = x, y = AHM.trend,
+                     colour = year)) +
+    
+    # Linerange for errorbars
+    geom_linerange(
+      aes(ymin = asymp.LCL, ymax = asymp.UCL),
+      linewidth = 2.5,
+      colour = "#9EC5FF",
+      alpha = 0.45
+    ) +
+    # AHM trend values
+    geom_point(aes(shape = factor(year)),
+               colour = "black",
+               size = 2) +
+    # value labels
+    geom_text(
+      aes(label = sprintf("%.3f", AHM.trend)),
+      hjust = -0.3,          # push rightwards after coord_flip()
+      size = 3,
+      colour = "black"
+     ) +
+    
+    geom_hline(yintercept = 0,
+               linetype = "dashed",
+               linewidth = 0.3) +
+    
+    scale_x_continuous(
+      breaks = 1:length(unique(emtrends_df$treatment)),
+      labels = unique(emtrends_df$treatment)
+    ) +
+    
+    #coord_flip() +
+    labs(x = "Retention treatment",
+         y = "AHM – Retention Interaction Slope",
+         colour = "year") +
+    #scale_shape_manual(
+    #  name = "Post-harvest\ninterval",
+    #  values = c("1" = 16, "2" = 17),   # shapes for each level
+    #  labels = c("1 year", "3 years")   # what appears in the legend
+    #) + 
+    theme_MTPemm()
 
-#plot_modMeans <- function(model, fig_letter = NULL){
+}
+
+
+ # 3. Model means and β-coefficients ------------------------------------------------------------------
+
+## 3.1 model means plot  ----------
+
+model_means <- function(model, facet_yrs = c("split", "combine"), C_pool_name, fig_letter = NULL){
+  response_pool <- gsub("\\.", "_",
+                        deparse(substitute(model)))
   
   if (!is.null(fig_letter)) {
     fig_letter <- paste0(fig_letter, ". ")
   }
-
-  responseVar <- sub("(\\.)", "_", deparse(substitute(model)))
   
-  emm <- emmeans(above.total, ~ treatment,
+  ### If we are faceting by year
+  if (facet_yrs == "split") {rhs = "treatment * year"}
+  if (facet_yrs == "combine") {rhs = "treatment"}
+  
+  emm_df <- as.data.frame(
+    emmeans(model, as.formula(paste("~", rhs)),
                  type = "response",
                  mode = "latent")
-  
-  emm_df <- as.data.frame(emm) %>% # Convert emmeans to a data frame for plotting
+    ) %>%
+    # Universalizing CI nomenclature across model types
     rename_with(~ "lower", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
-    rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>%
-    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response")))
+    rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>% # asymp because intervals are back-transformed via link
+    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response"))) # response because the marginal mean gets back-transformed through the link function
   
-  emm_pairs <- pairs(emm) %>% 
-    as.data.frame() %>%
+  # Get em_pairs for computing p-values
+  emm_pairs <- as.data.frame(pairs(
+    emmeans(model, as.formula(paste("~", rhs)),
+            type = "response",
+            mode = "latent"))) %>%
     separate(contrast, into = c("group1", "group2"), sep = c(" - | \\/ ")) |>
     mutate(y.position = seq(max(as.numeric(factor(emm_df$treatment))) + 0.5, 
                             length.out = n(), 
                             by = 0.3),
            p.value = round(p.value, 3)) # adjust spacing as needed
   
-above.total.margMeans <-   
-  ggplot() +
+  p <- ggplot() +
     # Plot modelled means with CIs
     geom_pointrange(data = emm_df,
                     aes(x = emmean, 
@@ -136,7 +182,7 @@ above.total.margMeans <-
     
     # Add raw data points
     geom_jitter(data = C, 
-                aes(x = above_total, 
+                aes(x = get(response_pool), 
                     y = treatment,
                     colour = treatment),
                 width = 0,
@@ -151,46 +197,48 @@ above.total.margMeans <-
     #                   y.position = "y.position",
     #                   tip.length = 0.01) +
     
-    scale_color_manual(values = c("#A8E6A3", "#6BBF59", "#3E8E3A", "#556B2F", "#1B5E20")) +
+    scale_trt_green("colour") +
     
     # Flip coordinates for vertical layout
     coord_flip() +
     
     # Labels
-    labs(x = #paste(tools::toTitleCase(
-           expression("Aboveground C (marginal mean; Mg ha"^-1*")")#))
-      , y = "Treatment") +
+    labs(x = bquote(.(C_pool_name) ~ "(marginal mean; Mg ha"^-1*")")) +
     scale_y_discrete(guide = guide_axis(angle = 30)) +
     #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
-    
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(), # Remove grid lines
-      axis.line = element_blank(),  # Lines on bottom and left
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.left = element_line(colour = "black"),
-      #axis.title.x = element_text(margin = margin(t = 20)),
-      
-      plot.title = element_text(face = "bold"),
-      legend.position = "none"
-    )
-#}
-
-## 2.2 model estimates plot  ----------
-
-#plot_estimates <- function(model){
+    theme_MTPemm(12) +
+    theme(axis.title.x = element_blank(),
+          axis.text.x = element_text(colour = "black"),
+          plot.title = element_text(face = "bold"),
+          legend.position = "none")
   
-  expon <- family(above.total)$link != "identity"
+  if (facet_yrs == "split") {p <- p + 
+    facet_wrap(~ year) +
+               #labeller = labeller(
+              #   meas_seq = c(
+              #     "1" = "1 year post-harvest",
+              #     "2" = "3 years post-harvest"))) +
+    theme(strip.text = element_text(face = "bold"))
+  }
+  
+  p
+}
+
+## 3.2 model coefficients plot  ----------
+
+model_coeffs <- function(model){
+  
+  expon <- family(model)$link != "identity"
   
   xint <- if (expon) 1 else 0
   
   #responseVar <- sub("(.*\\.)", "", deparse(substitute(model)))
   
-  tidy_mod <- broom.mixed::tidy(above.total, effects = "fixed",
+  tidy_mod <- broom.mixed::tidy(model, effects = "fixed",
                    conf.int = TRUE, 
                    exponentiate = expon) |>
     filter(term != "(Intercept)") |>
-    mutate(model = paste("above.total"),
+    mutate(model = paste(deparse(substitute(model))),
            sig = case_when(
              p.value < 0.001 ~ "***",
              p.value < 0.01  ~ "**",
@@ -202,7 +250,7 @@ above.total.margMeans <-
   if ("component" %in% colnames(tidy_mod)) {
     tidy_mod <- tidy_mod %>% filter(component == "cond")
   }
-above.total.dw <-   
+  
   dotwhisker::dwplot(tidy_mod,
          dot_args = list(size = 3)) +  # makes the CI lines thicker 
     # Add estimate labels beside the dots
@@ -210,21 +258,77 @@ above.total.dw <-
               aes(x = estimate, y = term, label = estimate_label),
               vjust = ifelse(tidy_mod$estimate > 0, 
                              -1.3, 1.3),  # adjust based on sign
-              size = 3.5) +
+              family = "Times", size = 3.5) +
     geom_vline(aes(xintercept = xint),
-               linetype = 3, width = 0.8) +
+               linetype = 3) +
     scale_y_discrete(position = "right") +
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(),
-      axis.line = element_blank(),
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.right = element_line(colour = "black"),
-      axis.title.y = element_text(margin = margin(l = 10)),
-      
-      panel.border = element_blank(),
-      legend.position = "none"
-    ) +
+    theme_MTPemm(base_size = 10) +
+    theme(legend.position = "none") +
     labs(y = "Model Term") +
     (if (expon) labs(x = "Incident Response Ratio") else labs(x = "β coefficient"))
-#}
+}
+
+
+
+
+# 3. Between years plot ------------
+
+model_mean_recovery <- function(model){
+  emm_df <- as.data.frame(
+    emmeans(model, ~ year * treatment,
+            type = "response",
+            mode = "latent")
+  ) %>%
+    # Universalizing CI nomenclature across model types
+    rename_with(~ "lower", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
+    rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>% # asymp because intervals are back-transformed via link
+    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response"))) # response because the marginal mean gets back-transformed through the link function
+  
+  p <- ggplot(data = emm_df,
+              aes(x = year, 
+                  y = emmean)) +
+    # Plot modelled means with CIs
+    geom_linerange(
+        aes(ymin = lower, ymax = upper,
+            colour = treatment),
+        linewidth = 2.5,
+        alpha = 0.45
+      ) +
+      geom_point(aes(shape = treatment),
+                 colour = "black") +
+      
+      geom_line(aes(group = treatment, 
+                    colour = treatment),
+                linetype = "dashed",
+                alpha = 0.5)+
+      
+      #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
+      
+      scale_trt_green("colour") +
+      labs(x = "Interval since harvest",
+           y = paste(C_pool_name, "C marginal mean"),
+           colour = "Treatment",
+           shape = "Treatment") +
+      theme_MTPemm(12)
+  
+  p
+}
+
+# ——————————————————————--------------------------------------------------------
+# X. Compound figure arrangements ----------------------------------------------
+
+AHM_treatment_figure(m.Gam, "(a)")
+# Total
+AHM_treatment_figure(m.Gam, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+
+# Aboveground Total C
+AHM_treatment_figure(above.total, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+
+# Veg style plot
+above.total.margMeans + above.total.dw
+
+ggsave("above_total_IRR_2.jpeg", scale = 1.5,
+       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+
+ggsave("above_total_withoutOutlier.jpeg", scale = 2, units = "px",
+       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
