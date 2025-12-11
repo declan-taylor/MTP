@@ -306,4 +306,4 @@ veg_long <- group_calcs %>%
             by = c("NFI_id", "treatment"))
 
 
-#rm(NAR.2502002, group_calcs, total_calcs, pre_logging, climateNFI)
+rm(NAR.2502002, group_calcs, total_calcs, pre_logging)

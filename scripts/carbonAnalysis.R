@@ -633,19 +633,19 @@ car::vif(lm(dead_trees ~ scale(AHM) * treatment + pre_dead_trees, data = C), typ
 
 ### 3.4.2 candidate models -----------------------------------------------------
 
-m.ziG <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.ziG <- glmmTMB(dead_trees ~ scale(AHM) * treatment + pre_dead_trees + meas_seq + (1|location/rep),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.logN <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.logN <- glmmTMB(dead_trees ~ scale(AHM) * treatment + pre_dead_trees + meas_seq + (1|location/rep),
                   data = C,
                   family = lognormal(link = "log"),
                   ziformula = ~ 1,
                   REML = FALSE)
 
-m.twee <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.twee <- glmmTMB(dead_trees ~ scale(AHM) * treatment + pre_dead_trees + meas_seq + (1|location/rep),
                   family = tweedie(),
                   data = C,
                   REML = FALSE)
@@ -816,20 +816,10 @@ understory <- glmmTMB(understory ~ scale(sqrt(AHM)) + treatment + scale(log(pre_
 summary(understory)
 
 ### 3.5.5 understory carbon analysis ----
-# TO DO: DECIDE WHETHER WE'RE USING THE SPLINE MODEL OR NOT! BEOFRE ANY ANALYSIS IS DONE!
-# Marginal means averaged over distribution of AHM
 understory.emm <- emmeans(understory, ~ treatment)
 pairs(understory.emm)
 
 pwpm(understory.emm)
-
-# Marginal live_tree means by treatment at a *specific* AHM
-
-live.trees.emm <- emmeans(
-  live.trees.twee,
-  ~ treatment | AHM,
-  at = list(AHM = c(20, 30, 40))
-)
 
 eff_size(understory.emm)
 

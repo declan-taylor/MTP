@@ -57,24 +57,9 @@ AHM_treatment_figure <- function(model, C_pool_name, plot_letter){
                      type = "pred", bias_correction = TRUE,
                    terms = c("AHM [all]", "treatment", "year"),
                    legend.title = "",
+                   show.data = TRUE,
                    alpha = 0.1) +
-  
-  geom_point(data = C,
-               aes(x = AHM, y = get(response_pool), 
-                   colour = treatment,
-                   shape = treatment), 
-             inherit.aes = FALSE, size = 0.5) +
-    #facet_wrap( ~ year) +
-
-  
   scale_trt_green("colour") +
-    scale_shape_manual(
-      name   = "treatment",
-      values = c(
-        "clearcut"       = 16,
-        "seed tree"      = 17,
-        "30% retention"  = 15,
-        "60% retention"  = 4)) +
   labs(x = "Annual Heat Moisture Index", 
        y = bquote("Predicted " * .(C_pool_name) * " (Mg ha"^-1 * ")"),
        title = NULL,
@@ -374,7 +359,7 @@ model_coeffs <- function(model){
 
 
 
-# 3. Between years plot ------------
+# 4. Between years plot ------------
 
 model_mean_recovery <- function(model, C_pool_name){
   emm_df <- as.data.frame(
@@ -426,25 +411,28 @@ model_mean_recovery <- function(model, C_pool_name){
 }
 
 # ——————————————————————--------------------------------------------------------
-# X. Compound figure arrangements ----------------------------------------------
+# Compound figure arrangements ----------------------------------------------
 
-AHM_treatment_figure(m.Gam, "(a)")
 
-# Make a function for saving Thomson-style plot
-a <- AHM_treatment_figure(above.total, "Aboveground C", "(a)") + theme(aspect.ratio = 2) 
-b <- AHM_ret_interaction(above.total, "(b)") + theme(aspect.ratio = 0.3)
-c <- model_mean_recovery(above.total, "Aboveground C") + theme(#legend.position = "none",
-                                                     aspect.ratio = 0.4)
-a + b + c + patchwork::plot_layout(ncol = 1) # export 1000x1600px
 
-# Aboveground Total C
-AHM_treatment_figure(above.total, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
+## 1. emtrends with interaction ------------------------------------------------
+emm_compound <- function(model, c_pool){
+  a <- AHM_treatment_figure(model, c_pool, "(a)") + theme(aspect.ratio = 2) 
+  b <- AHM_ret_interaction(model, "(b)") + theme(aspect.ratio = 0.3)
+  c <- model_mean_recovery(model, c_pool, "c") + theme(#legend.position = "none",
+                                                       aspect.ratio = 0.4)
+  a + b + c + patchwork::plot_layout(ncol = 1)
+  
+  ggsave(paste(gsub(" ", "_", c_pool)), "_interactions.jpeg", 
+         scale = 1.8, units = "px",
+         path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+}
 
-# Veg style plot
-above.total.margMeans + above.total.dw
-
-ggsave("above_total_IRR_2.jpeg", scale = 1.5,
-       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
-
-ggsave("aboveC_facet_years.jpeg", scale = 1.8, units = "px",
-       path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+## 2. emmeans with coeffs ------------------------------------------------------
+means_coeffs_compound <- function(model, c_pool){
+  a <- model_means(model, "combine", c_pool, c_pool)
+  b <- model_coeffs(model)
+  
+  ggsave("above_total_IRR_2.jpeg", scale = 1.5,
+         path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+}
