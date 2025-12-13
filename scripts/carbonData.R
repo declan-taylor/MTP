@@ -93,7 +93,7 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   
 # 1.1 Group the carbon data by reservoir ---------------------------------------
 
-# NA management: only situaations where there are numbers involved should NA be
+# NA management: only situations where there are numbers involved should NA be
 # treated as 0. Helper function to define this:
 
 sum_or_na <- function(...) {
@@ -119,3 +119,5 @@ groupedC <- carbon %>%
   mutate(above_total = sum_or_na(dead_trees, live_trees, understory, debris),
          below_total = sum_or_na(ff, soil_min, roots),
          total = sum_or_na(above_total, below_total))
+
+rm(climateNFI)
