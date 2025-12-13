@@ -54,15 +54,18 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
     #' soil/ff data in year 1. Also dropped in veg.
     !(location == "RF" & rep == 4)) %>%
   
-    #' Remove all soil data below 55cm.
-    select(-c(soil_min_75, soil_min_100)) %>%
+    #' Remove all soil data below 15cm.
+    select(-c(soil_min_35, soil_min_55, soil_min_75, soil_min_100)) %>%
   
   mutate(
     #' Remove the outlier ff from VEN 2509007
     ff = case_when((NFI_id == 2509007 & meas_seq == 2) ~ NA, .default = ff),
     #' Remove the soil data below 15cm in year 1 as it's mostly missing.
-    soil_min_35 = case_when(meas_seq == 1 ~ NA, .default = soil_min_35),
-    soil_min_55 = case_when(meas_seq == 1 ~ NA, .default = soil_min_55)
+    #' DEC 13: commenting this out because I'm dropping everything below 15cm. 
+    #' It is unreasonable to model the change when sometimes more mineral soil was 
+    #' measured.
+    # soil_min_35 = case_when(meas_seq == 1 ~ NA, .default = soil_min_35),
+    # soil_min_55 = case_when(meas_seq == 1 ~ NA, .default = soil_min_55)
   ) %>%
   
   mutate(
@@ -73,7 +76,6 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
     meas_seq = as.factor(meas_seq),
     # Set the appropriate as numeric
     soil_min_15 = as.numeric(soil_min_15),
-    soil_min_55 = as.numeric(soil_min_55),
     ff = as.numeric(ff)
   ) %>%
   
@@ -108,7 +110,7 @@ groupedC <- carbon %>%
             canopy = canopy,
             AHM = AHM,
             roots = sum_or_na(liveRoot_lrg, liveRoot_sm, stumpRoot),
-            soil_min = sum_or_na(soil_min_15, soil_min_35, soil_min_55),
+            soil_min = soil_min_15,
             ff = ff,
             debris = sum_or_na(cwd, swd, fwd),
             understory = sum_or_na(bryoid, herb, shrub_lrg, shrub_sm),
