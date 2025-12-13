@@ -13,7 +13,8 @@ geom_segment( aes(x= Species,
               linetype = "dashed")
 
 # 1. Setup ---------------------------------------------------------------------
-## 1.1 Thomson's universal serif theme -----------------------------------------
+
+## 1.1 Universal serif font theme
 theme_MTPemm <- function(base_size = 15, base_family = "Times") {
   theme(
     panel.background = element_rect(fill = "white", colour = "black", linewidth = 0.75),
@@ -25,10 +26,11 @@ theme_MTPemm <- function(base_size = 15, base_family = "Times") {
   )
 }
 
-## 1.2
-scale_trt_green <- function(scale = c("colour", "fill")) {
+## 1.2 Colours for the 4 treatments
+scale_trt <- function(scale = c("colour", "fill")) {
   
-  values <- c("#A8E6A3", "#6BBF59", "#3E8E3A", "#1B5E20")
+  values <- c("#1B7F5A", "#5DA5DA", "#C98C1D", "#4B1D5A")
+  #values <- c("lightgreen", "#5DA5DA", "#C98C1D", "#4B1D5A", "#1B7F5A")
   
   out <- list()
   
@@ -45,7 +47,7 @@ scale_trt_green <- function(scale = c("colour", "fill")) {
 
 ## 2.1 sjPlot: C-AHM slopes by treatment -----------------------------------------------
 
-AHM_treatment_figure <- function(model, C_pool_name, plot_letter){
+AHM_treatment_figure <- function(model, C_pool_name, plot_letter = "", y_cap = NULL){
   
   response_pool <- gsub("\\.", "_",
                         deparse(substitute(model)))
@@ -59,24 +61,24 @@ AHM_treatment_figure <- function(model, C_pool_name, plot_letter){
                    legend.title = "",
                    show.data = TRUE,
                    alpha = 0.1) +
-  scale_trt_green("colour") +
+  scale_trt("colour") +
   labs(x = "Annual Heat Moisture Index", 
        y = bquote("Predicted " * .(C_pool_name) * " (Mg ha"^-1 * ")"),
        title = NULL,
        tag = plot_letter) +
   theme_MTPemm() +
   theme(legend.position = "top",
-        legend.text = element_text(size = 17),
-        strip.text = element_text(size = 17),
-        legend.key = element_rect(fill = NA, color = NA))
+        legend.title = element_blank(),
+        legend.key = element_rect(fill = NA, color = NA))  +
+    { if (!is.null(y_cap)) coord_cartesian(ylim = c(NA, y_cap)) }
 }
 
-## 2.2 emtrends: AHM slopes by trt level ---------------------------------------
+## 2.3 emtrends: AHM slopes by trt level ---------------------------------------
 AHM_ret_interaction <- function(model, plot_letter){
   
   # Create a dataframe with paired emtrends
   emtrends_df <- as.data.frame(
-    emtrends(m.Gam,
+    emtrends(model,
              specs = ~ year * treatment,
              var = "AHM",
              adjust = "bonferroni")) %>%
@@ -137,13 +139,13 @@ AHM_ret_interaction <- function(model, plot_letter){
 
 ## 3.1 model means plot  ----------
 
-model_means <- function(model, facet_yrs = c("split", "combine"), C_pool_name, fig_letter = NULL){
-  response_pool <- gsub("\\.", "_",
-                        deparse(substitute(model)))
+model_means <- function(model, response_pool, facet_yrs = c("split", "combine"), C_pool_name, fig_letter = NULL){
   
   if (!is.null(fig_letter)) {
     fig_letter <- paste0(fig_letter, ". ")
   }
+  
+  C <- C
   
   ### If we are faceting by year
   if (facet_yrs == "split") {rhs = "treatment * year"}
@@ -182,7 +184,7 @@ model_means <- function(model, facet_yrs = c("split", "combine"), C_pool_name, f
                     size = 1.2) +
     
     # Add raw data points
-    geom_jitter(data = C, 
+    geom_jitter(data = filter(C, treatment != "control"), 
                 aes(x = get(response_pool), 
                     y = treatment,
                     colour = treatment),
@@ -198,7 +200,7 @@ model_means <- function(model, facet_yrs = c("split", "combine"), C_pool_name, f
     #                   y.position = "y.position",
     #                   tip.length = 0.01) +
     
-    scale_trt_green("colour") +
+    scale_trt("colour") +
     
     # Flip coordinates for vertical layout
     coord_flip() +
@@ -285,7 +287,7 @@ mod_means_simpleBox <- function(model){
                     position = position_dodge(width = 0.5),
                     size = 1.2) +
     
-    scale_trt_green("colour") +
+    scale_trt("colour") +
     
     # Flip coordinates for vertical layout
     coord_flip() +
@@ -391,9 +393,8 @@ model_mean_recovery <- function(model, C_pool_name){
                 alpha = 0.5)+
       
       #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
-      
-      scale_trt_green("colour") +
-    scale_trt_green("colour") +
+  
+    scale_trt("colour") +
     scale_shape_manual(
       name   = "treatment",
       values = c(
@@ -416,23 +417,46 @@ model_mean_recovery <- function(model, C_pool_name){
 
 
 ## 1. emtrends with interaction ------------------------------------------------
-emm_compound <- function(model, c_pool){
-  a <- AHM_treatment_figure(model, c_pool, "(a)") + theme(aspect.ratio = 2) 
+emm_compound <- function(model, c_pool, y_cap = NULL){
+  a <- AHM_treatment_figure(model, c_pool, "(a)", y_cap) + theme(aspect.ratio = 2) 
   b <- AHM_ret_interaction(model, "(b)") + theme(aspect.ratio = 0.3)
-  c <- model_mean_recovery(model, c_pool, "c") + theme(#legend.position = "none",
+  c <- model_mean_recovery(model, c_pool) + theme(#legend.position = "none",
                                                        aspect.ratio = 0.4)
   a + b + c + patchwork::plot_layout(ncol = 1)
   
-  ggsave(paste(gsub(" ", "_", c_pool)), "_interactions.jpeg", 
+  ggsave(paste(gsub(" ", "_", c_pool), "_interactions.jpeg"), 
          scale = 1.8, units = "px",
-         path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon")
 }
 
+# y-caps: dead_trees = 85 crops outlier point, live.trees = 350, caps error bar
+
+emm_compound(soil.min, "Live Tree C")
+
 ## 2. emmeans with coeffs ------------------------------------------------------
-means_coeffs_compound <- function(model, c_pool){
-  a <- model_means(model, "combine", c_pool, c_pool)
-  b <- model_coeffs(model)
+#means_coeffs_compound <- function(model, c_pool){
+#  responsePool <-  gsub(".", "_", substitute(model))
+
+  a <- model_means(model, responsePool, facet_yrs = "combine", c_pool) + theme(aspect.ratio = 1)
+  b <- model_coeffs(model) + theme(aspect.ratio = 2) 
   
-  ggsave("above_total_IRR_2.jpeg", scale = 1.5,
-         path = "/Users/declantaylor/Documents/Work/MotherTree/info_for_boss/carbon_prelim_figs")
+  a + b + patchwork::plot_layout(ncol = 2)
+  
+  ggsave(paste(gsub(" ", "_", c_pool), "_coeffs.jpeg"), 
+         scale = 3,
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/coefficients")
 }
+ 
+means_coeffs_compound(above.total, "Total C")
+
+
+
+
+a <- model_means(live.trees, "live_trees", facet_yrs = "combine", "Live Tree C") + theme(aspect.ratio = 0.7)
+b <- model_coeffs(live.trees) + theme(aspect.ratio = 2) 
+
+a + b + patchwork::plot_layout(ncol = 2)
+
+ggsave("live_trees_coeffs.jpeg", 
+       scale = 3,
+       path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/coefficients")

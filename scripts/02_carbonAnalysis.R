@@ -1,12 +1,248 @@
-#' Run all the setup in carbonAnalysis.R. These are just the models with more 
-#' interactions. Singularity in random effects is a bigger problem so RE structure
-#' is reduced. AHM being a fixed effect makes it okay-ish to remove rep as an RE.
+#' Code to create the models (glmmTMB) and examine their outputs (emmeans).
 #' Full model statement (all are based off):
-#'    total ~ scale(AHM) * treatment * year + scale(pre_total) + (1|location/rep)
+#'    total ~ year * treatment * scale(AHM) + scale(pre_total) + (1|location/rep/NFI_id)
+  
+# 1. Setup ---------------------------------------------------------------------
 
-# 2. Data prep -----------------------------------------------------------------
-C <- dplyr::filter(C, treatment != "control")
+# library(gt) # Not reqiured unless building model tables
+library(glmmTMB)
+library(DHARMa)
+library(emmeans)
 
+## 1.1 Load function  ----
+## From Zuur 2016 to make a plot for examining covariates
+explore_variables <- function(data, response_var_as_string, var_list){
+  library(lattice)
+  
+  Z <- as.vector(as.matrix(data[, var_list]))
+  
+  MyNames <- names(data[, var_list])
+  
+  Y10 <- rep(data[[response_var_as_string]],
+             length(MyNames)) #Setup the data in vector format for the xyplot
+  
+  ID10 <- rep(MyNames, each = length(data[[response_var_as_string]]))
+  
+  xyplot(Y10 ~ Z | ID10, col = 1,
+         strip = function(bg='white',...) strip.default(bg='white',...),
+         scales = list(alternating = T,
+                       x = list(relation = "free"),
+                       y = list(relation = "same")),
+         xlab = "Covariates, RF rep 4 removed",
+         par.strip.text = list(cex = 0.8),
+         ylab = paste(response_var_as_string),
+         panel=function(x, y, subscripts,...){
+           panel.grid(h =- 1, v = 2)
+           panel.points(x, y, col = 1, pch = 16)
+           panel.loess(x, y, span = 0.7, col=1, lwd=2)
+         })
+}
+
+## 1.2 Load data ----
+source("./scripts/carbonData.R")
+
+## Prep data for models ----
+# Separate the pre-treatment values to their own-columns.
+
+C <- left_join(
+  
+  # Post-logging data
+  filter(groupedC, meas_seq != 0),
+  
+  # Pre-logging data
+  groupedC |>
+    filter(meas_seq == 0) |>
+    rename_with(~ paste0("pre_", .x), roots:total) |> # Add a "pre-" prefix to each of the response variables
+    select(-c(meas_seq, year, canopy)), # Drop redundant ID columns
+  by = c("location", "rep", "treatment", "retention", "NFI_id", "AHM")
+)
+
+C <- dplyr::filter(C, treatment != "control") # remove control as model frames will be incomplete
+
+# rm(group_calcs, shannon, richness, pre_logging, total_calcs, veg_long, NAR.2502002, climateNFI) # none really needed
+
+#  ——————————————---------------------------------------------------------------
+# 2. Carbon tables  -----------------------------------------------------------
+
+# Setup to build tables (below)
+modTotalTable <- function(tabl, C_pool){  
+  tabl |>
+    # change treatment names
+    mutate(treatment = gsub(" ", "_", treatment),
+           year = gsub("pre-logging", "pre", year),
+           year = gsub("1yr post", "1yr", year),
+           year = gsub("3yr post", "3yr", year)) |>
+    
+    # wider so treatments are horizontal
+    pivot_wider(names_from = c(year, treatment),
+                values_from = C,
+                id_cols = c(location)) |>
+    
+    # name the carbon pool
+    mutate(c_pool = C_pool) |>
+    select(c_pool, location, pre_clearcut, `1yr_clearcut`, `3yr_clearcut`, 
+           pre_seed_tree, `1yr_seed_tree`, `3yr_seed_tree`, 
+           `pre_30%_retention`, `1yr_30%_retention`, `3yr_30%_retention`, 
+           `pre_60%_retention`, `1yr_60%_retention`, `3yr_60%_retention`, 
+           pre_control, `3yr_control`) |>
+    arrange(c_pool, location) |> 
+    gt(rowname_col = NA)
+}
+
+modCompTable <- function(tabl){  
+  tabl |>
+    # change treatment names
+    mutate(treatment = gsub(" ", "_", treatment),
+           year = gsub("pre-logging", "pre", year),
+           year = gsub("1yr post", "1yr", year),
+           year = gsub("3yr post", "3yr", year)) |>
+    
+    # wider so treatments are horizontal
+    pivot_wider(names_from = c(year, treatment),
+                values_from = C,
+                id_cols = c(location, c_pool)) |>
+    
+    select(c_pool, location, pre_clearcut, `1yr_clearcut`, `3yr_clearcut`, 
+           pre_seed_tree, `1yr_seed_tree`, `3yr_seed_tree`, 
+           `pre_30%_retention`, `1yr_30%_retention`, `3yr_30%_retention`, 
+           `pre_60%_retention`, `1yr_60%_retention`, `3yr_60%_retention`, 
+           pre_control, `3yr_control`) |>
+    arrange(c_pool, location) |> 
+    gt(rowname_col = NA)
+}
+
+## 2.1 total table ----
+
+totalC_table <- 
+  
+  # Make the dataframe
+  carbon |>
+  
+  # sum C reservoirs and average across replicates
+  summarise(C = mean(
+    rowSums(across(liveRoot_lrg:deadTree_sm), na.rm = TRUE)),
+    .by = c(location, treatment, year, meas_seq)) |>
+  modTotalTable("Total C")
+
+gtsave(totalC_table, "totalC_table.html", path = "./tables")
+
+## 2.2 above ground and component tables ----
+
+above_table <- 
+  carbon |>
+  summarise(C = mean(
+    rowSums(across(cwd:deadTree_sm), na.rm = TRUE)),
+    .by = c(location, treatment, year, meas_seq)) |>
+  modTotalTable("Aboveground")
+
+gtsave(above_table, "aboveground_table.html", path = "./tables")
+
+# I have finished creating a table of deltas, but have yet to bring them into the main table.
+#aboveComp_table <- 
+ View( carbon |>
+  # sum C reservoirs and average across replicates
+  summarise(
+    cwd        = mean(cwd, na.rm = TRUE),
+    sm_debris  = mean(sum_or_na(swd, fwd)),
+    understory = mean(sum_or_na(bryoid, herb, shrub_lrg, shrub_sm)),
+    live_trees = mean(sum_or_na(liveTree_lrg, liveTree_sm)),
+    dead_trees = mean(sum_or_na(stump, deadTree_sm, deadTree_lrg)),
+    .by = c(location, treatment, year, yyyy)
+  ) |>
+    left_join(carbon |>
+                
+                # Add years
+                left_join(veg |>
+                            mutate(yyyy = as.numeric(substr(date, 1, 4))) |>
+                            distinct(NFI_id, meas_seq, yyyy),
+                          by = c("NFI_id", "meas_seq")) |>
+                # Paste in a value for the missing 2502002 in veg.  
+                mutate(yyyy = case_when(NFI_id == 2502002 & meas_seq == 1 ~ 2019,
+                                        .default = yyyy)) |>
+                # Pull out the pre-logging data
+                filter(year != "pre-logging" & treatment != "control") |>
+                filter(NFI_id != 2504001) |>
+                
+                # sum C reservoirs and average across replicates
+                summarise(
+                  cwd        = mean(cwd, na.rm = TRUE),
+                  sm_debris  = mean(sum_or_na(swd, fwd)),
+                  understory = mean(sum_or_na(bryoid, herb, shrub_lrg, shrub_sm)),
+                  live_trees = mean(sum_or_na(liveTree_lrg, liveTree_sm)),
+                  dead_trees = mean(sum_or_na(stump, deadTree_sm, deadTree_lrg)),
+                  .by = c(location, treatment, year, meas_seq, yyyy)) |>
+                
+                ungroup() |>
+                
+                # subtract 3 (or 4)y-after by 1y-post.
+                summarise(
+                  across(yyyy:dead_trees,
+                         ~ .[meas_seq == 2] - .[meas_seq == 1]),
+                  .by = c(location, treatment))|>
+                
+                # annualize the carbon deltas
+                mutate(across(cwd:dead_trees,
+                              ~ . / yyyy)) |>
+                select(-c(yyyy)) |> 
+                rename_with(~ paste0("delta_", .x), cwd:dead_trees)
+                ) |>
+  pivot_longer(
+    cols = c(cwd:dead_trees),
+    names_to = "c_pool",
+    values_to = "C"
+  ) |>
+    mutate(treatment = gsub(" ", "_", treatment),
+           year = gsub("pre-logging", "pre", year),
+           year = gsub("1yr post", "1yr", year),
+           year = gsub("3yr post", "3yr", year)) |>
+    
+    # wider so treatments are horizontal
+    pivot_wider(names_from = c(year, yyyy, treatment),
+                values_from = C,
+                id_cols = c(location, c_pool)) |>
+    
+    select(c_pool, location, pre_clearcut, `1yr_clearcut`, `3yr_clearcut`, 
+           pre_seed_tree, `1yr_seed_tree`, `3yr_seed_tree`, 
+           `pre_30%_retention`, `1yr_30%_retention`, `3yr_30%_retention`, 
+           `pre_60%_retention`, `1yr_60%_retention`, `3yr_60%_retention`, 
+           pre_control, `3yr_control`) |>
+    arrange(c_pool, location))
+  #modCompTable()
+
+gtsave(aboveComp_table, "aboveground_components_table.html", path = "./tables")
+
+## 2.3 below ground and component tables ----
+
+below_table <- 
+  carbon |>
+  summarise(C = mean(
+    rowSums(across(liveRoot_lrg:ff), na.rm = TRUE)),
+    .by = c(location, treatment, year, meas_seq)) |>
+  modTotalTable("Belowground")
+
+gtsave(below_table, "belowground_table.html", path = "./tables")
+
+
+belowComp_table <- 
+  carbon |>
+  # sum C reservoirs and average across replicates
+  summarise(
+    roots = mean(rowSums(across(c(liveRoot_lrg, liveRoot_sm, stumpRoot)), na.rm = TRUE)),
+    soil_min = mean(rowSums(across(c(soil_min_15, soil_min_35, soil_min_55)), na.rm = TRUE)),
+    ff = mean(ff, na.rm = TRUE),
+    .by = c(location, treatment, year)
+  ) |>
+  pivot_longer(
+    cols = c(roots:ff),
+    names_to = "c_pool",
+    values_to = "C"
+  ) |>
+  modCompTable()
+
+gtsave(belowComp_table, "belowground_components_table.html", path = "./tables")
+
+
+#  ——————————————————-----------------------------------------------------------
 # 3. Tri-interaction carbon models ---------------------------------------------
 
 ## 3.1 Total Carbon -------------------------------------------------------------
@@ -34,28 +270,28 @@ car::vif(lm(total ~ scale(AHM) * treatment + pre_total, data = C), type = 'predi
 ### 3.1.2 candidate models -----------------------------------------------------
 
 # Gamma, pretty good shape match?
-m.Gam <- glmmTMB(total ~ scale(AHM) * treatment * year + scale(pre_total) + 
+m.Gam <- glmmTMB(total ~ year * treatment * scale(AHM) + scale(pre_total) + 
                    (1|location),
                  family = Gamma(link="log"),
                  data = C,
                  REML = FALSE)
 
 # log-normalized gaussian to address right-skew 
-m.logN <- glmmTMB(total ~  scale(AHM) * treatment * year + scale(pre_total) +
+m.logN <- glmmTMB(total ~  year * treatment * scale(AHM) + scale(pre_total) +
                     (1 | location),
                   data = C,
                   family = lognormal(link = "log"),
                   REML = FALSE)
 # non-log normalized for comparison
-m.N <- glmmTMB(total ~  scale(AHM) * treatment * year + scale(pre_total) +
-                 (1 | location/rep),
+m.N <- glmmTMB(total ~  year * treatment * scale(AHM) + scale(pre_total) +
+                 (1 | location/rep/NFI_id),
                data = C,
                family = gaussian(),
                REML = FALSE)
 
 # Tweedie, just spinning it's wheels / timing out.
-# m.twee <- glmmTMB(total ~  scale(AHM) * treatment * year + scale(pre_total) + 
-#                    (1 | location/rep),
+# m.twee <- glmmTMB(total ~  year * treatment * scale(AHM) + scale(pre_total) + 
+#                    (1 | location/rep/NFI_id),
 #                  family = tweedie(),
 #                  data = C,
 #                  REML = FALSE)
@@ -82,19 +318,17 @@ testOutliers(sim.Gam) # Gam & logN are the best
 
 # Go with gamma
 
-total <- glmmTMB(total ~ scale(AHM) * treatment * year + scale(pre_total) + 
-                   (1|location),
+total <- glmmTMB(total ~ year * treatment * scale(AHM) + scale(pre_total) + 
+                   (1|location/NFI_id),
                  family = Gamma(link="log"),
                  data = C)
 
 ### 3.1.4 total carbon analysis ----
 
-summary(total)
+summary(total) # dropping rep, that variation is absorbed into NFI_id
 
 # Marginal means averaged over distribution of AHM
-View(print(emmeans(total, ~ treatment * year,
-                   type = "response")
-           ))
+View(print(emmeans(total, ~ year * treatment, type = "response")))
 
 View(print(pairs(emmeans(total, ~ treatment, type = "response"))))
 
@@ -124,7 +358,7 @@ performance::check_collinearity(lm(above_total ~ scale(AHM) * treatment + pre_ab
 
 ### 3.2.2 candidate models -----------------------------------------------------
  
-m.Gam <- glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_total) + (1|location/rep),
+m.Gam <- glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1|location/rep/NFI_id),
                  family = Gamma(link="log"),
                  data = C,
                  REML = FALSE)
@@ -132,20 +366,20 @@ m.Gam <- glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_t
 # Log normal (gaussian w log-link)
 C$above_total_shift <- C$above_total + 0.001
 
-m.logN <- glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_total) + (1|location/rep),
+m.logN <- glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1|location/rep/NFI_id),
                   family = gaussian(link="log"),
                   data = C,
                   REML = FALSE)
 
 # Log N but different and probably better
-m.logN.2 <- glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_total) + (1|location/rep),
+m.logN.2 <- glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   data = C,
                   REML = FALSE)
 
 
 # Tweedie
-m.twee <- glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_total) + (1 | location),
+m.twee <- glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1 | location),
                   family = tweedie(link="log"),
                   data = C,
                   REML = FALSE) # not converging with the meas_seq interaction term
@@ -169,17 +403,18 @@ tapply(residuals(sim.Gam, type = "response"), m.Gam$frame$treatment, sd)
 testDispersion(sim.Gam)
 testOutliers(sim.Gam)
 
-above.total <-  glmmTMB(above_total ~ scale(AHM) * treatment * year + scale(pre_above_total) + (1|location),
+above.total <-  glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1|location:rep) + (1 | location:rep:NFI_id),
                         family = Gamma(link="log"),
                         data = C,
                         REML = FALSE)
 
 summary(above.total)
+# reducing random effect structure to location:rep as all the variance is captured there.
 
 ### 3.2.5 above_total analysis ----
 
 # Marginal means averaged over distribution of AHM
-View(print(emmeans(above.total, ~ treatment * year,
+View(print(emmeans(above.total, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(above.total, ~ treatment,
@@ -217,13 +452,13 @@ performance::check_collinearity(lm(live_trees ~ scale(AHM) * treatment + pre_liv
 ### 3.3.2 candidate models -----------------------------------------------------
 # live trees model. distr: zi-gamma, inv gaussian, tweedie, skew normal? 
 
-m.ziG <- glmmTMB(live_trees ~ year * scale(AHM) * treatment + scale(pre_live_trees) + (1|location/rep),
+m.ziG <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_live_trees) + (1|location/rep/NFI_id),
                  data = C,
                  family = ziGamma(link = "inverse"),
-                 ziformula = ~ treatment,
+                 ziformula = ~ 1,
                  REML = FALSE) # Error in fitTMB(TMBStruc) : negative log-likelihood is NaN at starting parameter values
 
-m.twee <- glmmTMB(live_trees ~ year * scale(AHM) * treatment + scale(pre_live_trees) + (1|location/rep),
+m.twee <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_live_trees) + (1|location/rep/NFI_id),
                   family = tweedie(link="log"),
                   dispformula = ~ treatment,
                   data = C,
@@ -234,8 +469,9 @@ m.twee <- glmmTMB(live_trees ~ year * scale(AHM) * treatment + scale(pre_live_tr
 min(C$live_trees[C$live_trees > 0], na.rm = TRUE) # 0.001081104
 # 0.001081104 / 2 = 0.000540552
 
-m.logN <- glmmTMB((live_trees + 0.000540552) ~ year * scale(AHM) * treatment + scale(pre_live_trees) + (1|location/rep),
+m.logN <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_live_trees) + (1|location/rep/NFI_id),
                   family = lognormal(),
+                  ziformula = ~ 1,
                   data = C, REML = FALSE)
 
 ### 3.3.3 validation ----
@@ -261,15 +497,16 @@ testDispersion(sim.twee) # underdispersed
 testOutliers(sim.twee)
 
 
-live.trees <- glmmTMB(live_trees ~ scale(AHM) * treatment * year + scale(pre_live_trees) + (1 | location/rep),
-                      dispformula = ~ treatment, # REQUIRED
+live.trees <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_live_trees) + (1|location:rep) + (1 | location:rep:NFI_id),
+                      #dispformula = ~ treatment, # REQUIRED
                       family = tweedie(link="log"),
                       data = C)
+
 ### 3.3.4 model analysis ----
 
-summary(live.trees)
+summary(live.trees) # retatining full random effect structure.
 
-View(print(emmeans(live.trees, ~ treatment * year,
+View(print(emmeans(live.trees, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(live.trees, ~ treatment,
@@ -306,19 +543,19 @@ car::vif(lm(dead_trees ~ scale(AHM) * treatment + pre_dead_trees, data = C), typ
 
 ### 3.4.2 candidate models -----------------------------------------------------
 
-m.ziG <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.ziG <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.logN <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.logN <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                   data = C,
                   family = lognormal(link = "log"),
                   ziformula = ~ 1,
                   REML = FALSE)
 
-m.twee <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.twee <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   dispformula = ~ treatment,
                   data = C,
@@ -342,16 +579,17 @@ tapply(residuals(sim.twee, type = "response"), m.twee$frame$treatment, sd) #hete
 testDispersion(sim.logN) # all bad but fine
 testOutliers(sim.ziG) # twee perfect, ziG good
 
-dead.trees <- glmmTMB(dead_trees ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+dead.trees <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location:rep:NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
-                 data = C,
-                 REML = FALSE)
+                 data = C)
 
 # Go with ziG, it is the best
 
 ### 3.4.4 EMMs ----
-View(print(emmeans(dead.trees, ~ treatment * year,
+summary(dead.trees) # variance is captured in the finest scale of random effects.
+
+View(print(emmeans(dead.trees, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(dead.trees, ~ treatment,
@@ -382,18 +620,18 @@ car::vif(lm(understory ~ scale(AHM) * treatment + pre_understory, data = C), typ
 
 ### 3.5.2 candidate models -----------------------------------------------------
 
-m.ziG <- glmmTMB(understory ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.ziG <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.twee <- glmmTMB(understory ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.twee <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE)
 
-m.logN <- glmmTMB(understory ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+m.logN <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   ziformula = ~ 1,
                   data = C,
@@ -417,13 +655,15 @@ testCategorical(sim.twee, catPred = m.twee$frame$treatment)
 testDispersion(sim.twee)
 testOutliers(sim.twee)
 
-understory <- glmmTMB(understory ~ year * scale(AHM) * treatment + scale(pre_dead_trees) + (1|location/rep),
+understory <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
                       family = tweedie(link = "log"),
-                      data = C,
-                      REML = FALSE)
+                      data = C)
 
 ### 3.5.4 EMMs ----
-View(print(emmeans(understory, ~ treatment * year,
+
+summary(understory)
+
+View(print(emmeans(understory, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(understory, ~ treatment,
@@ -454,12 +694,12 @@ car::vif(lm(debris ~ scale(AHM) * treatment + pre_debris, data = C), type = 'pre
 
 ### 3.6.2 candidate models -----------------------------------------------------
 
-m.Gam <- glmmTMB(debris ~ year * scale(AHM) * treatment + scale(pre_debris) + (1|location/rep),
+m.Gam <- glmmTMB(debris ~ year * treatment * scale(AHM) + scale(pre_debris) + (1|location/rep/NFI_id),
                  family = Gamma(link="log"),
                  data = C,
                  REML = FALSE)
 
-m.logN <- glmmTMB(debris ~ year * scale(AHM) * treatment + scale(pre_debris) + (1|location/rep),
+m.logN <- glmmTMB(debris ~ year * treatment * scale(AHM) + scale(pre_debris) + (1|location/rep/NFI_id),
                   family = lognormal(link = "log"),
                   data = C,
                   REML = FALSE)
@@ -485,14 +725,14 @@ plotResiduals(sim.Gam, m.Gam$frame$`year`)
 plotResiduals(sim.logN, m.logN$frame$`scale(AHM)`) #combined adjusted quantile test significant for both.
 plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_debris)`) #Gam is better but still has lower-quantile 
 
-debris <- glmmTMB(debris ~ year * scale(AHM) * treatment + scale(pre_debris) + (1|location/rep),
+debris <- glmmTMB(debris ~ year * treatment * scale(AHM) + scale(pre_debris) + (1|location/rep/NFI_id),
                   family = Gamma(link="log"),
                   data = C)
 
 ### 3.6.4 marginal means ----
-summary(debris)
+summary(debris) # Variance in all levels of random effects.
 
-View(print(emmeans(debris, ~ treatment * year,
+View(print(emmeans(debris, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(debris, ~ treatment,
@@ -523,22 +763,22 @@ shapiro.test(log(C$below_total)) # almost not-normal
 
 ### 3.7.2 candidate models -----------------------------------------------------
 
-m.Gam <- glmmTMB(below_total ~ year * scale(AHM) * treatment + scale(pre_below_total) + (1|location/rep),
+m.Gam <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep/NFI_id),
                  family = Gamma(link="log"),
                  data = C,
                  REML = FALSE)
 
-m.N <- glmmTMB(below_total ~ year * scale(AHM) * treatment + scale(pre_below_total) + (1|location/rep),
+m.N <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep/NFI_id),
                family = gaussian(link = "identity"),
                data = C, 
                REML = FALSE) # non-convergence.
 
-m.logN <- glmmTMB(below_total ~ year * scale(AHM) * treatment + scale(pre_below_total) + (1|location/rep),
+m.logN <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep/NFI_id),
                   family = lognormal(link = "log"),
                   data = C,
                   REML = FALSE)
 
-m.twee <- glmmTMB(below_total~ year * scale(AHM) * treatment + scale(pre_below_total) + (1|location/rep),
+m.twee <- glmmTMB(below_total~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE)
@@ -559,7 +799,7 @@ testCategorical(sim.Gam, catPred = m.Gam$frame$treatment) #logN worst
 testDispersion(sim.twee) # mGam is maybe a bit better
 testOutliers(sim.twee) # Gam handles outliers better
 
-below.total <- glmmTMB(below_total ~ year * scale(AHM) * treatment + scale(pre_below_total) + (1|location/rep),
+below.total <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep:NFI_id),
                        family = Gamma(link="log"),
                        data = C)
 
@@ -567,8 +807,7 @@ below.total <- glmmTMB(below_total ~ year * scale(AHM) * treatment + scale(pre_b
 
 summary(below.total)
 
-
-View(print(emmeans(below.total, ~ treatment * year,
+View(print(emmeans(below.total, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(below.total, ~ treatment,
@@ -594,13 +833,13 @@ ggplot(aes(x = AHM,
 ### 3.8.2 candidate models -----------------------------------------------------
 #compatible is tweedie and ziGamma due to presence of zeros
 
-m.ziG <- glmmTMB(roots ~ year * scale(AHM) * treatment + scale(pre_roots) + (1|location/rep),
+m.ziG <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|location/rep/NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.twee <- glmmTMB(roots ~ year * scale(AHM) * treatment + scale(pre_roots) + (1|location/rep),
+m.twee <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE)
@@ -624,7 +863,7 @@ testOutliers(sim.twee)
 
 tapply(residuals(sim.twee, type = "response"), m.twee$frame$treatment, sd) # max / min SD = 1.46...heteroskedasticity is sig in Levene Test
 
-roots <- glmmTMB(roots ~ year * scale(AHM) * treatment + scale(pre_roots) + (1|location/rep),
+roots <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|location/rep:NFI_id),
                  family = tweedie(link = "log"),
                  dispformula = ~ treatment,
                  data = C)
@@ -633,7 +872,7 @@ roots <- glmmTMB(roots ~ year * scale(AHM) * treatment + scale(pre_roots) + (1|l
 
 summary(roots)
 
-View(print(emmeans(roots, ~ treatment * year,
+View(print(emmeans(roots, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(roots, ~ treatment,
@@ -666,25 +905,25 @@ car::vif(lm(ff ~ scale(AHM) * treatment + pre_ff, data = C), type = 'predictor')
 ### 3.9.2 candidate models -----------------------------------------------------
 # good candidate for a small modifier due to the singular zero
 
-m.ziG <- glmmTMB(ff ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/rep),
+m.ziG <- glmmTMB(ff ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep/NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.twee <- glmmTMB(ff ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/rep),
+m.twee <- glmmTMB(ff ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE)
 
 
-m.Gam <- glmmTMB((ff + 0.001) ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/rep),
+m.Gam <- glmmTMB((ff + 0.001) ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep/NFI_id),
                  family = Gamma(link="log"),
                  data = C,
                  REML = FALSE)
 
 
-m.logN <- glmmTMB((ff + 0.001) ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/rep),
+m.logN <- glmmTMB((ff + 0.001) ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   data = C,
                   REML = FALSE)
@@ -712,7 +951,7 @@ testOutliers(sim.Gam)
 
 # Selecting tweedie because it makes the most conceptual sense.
 
-ff <- glmmTMB(ff ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/rep),
+ff <- glmmTMB(ff ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep:NFI_id),
               family = tweedie(link = "log"),
               data = C)
 
@@ -720,7 +959,7 @@ ff <- glmmTMB(ff ~ year * scale(AHM) * treatment + scale(pre_ff) + (1|location/r
 
 summary(ff)
 
-View(print(emmeans(ff, ~ treatment * year,
+View(print(emmeans(ff, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(ff, ~ treatment,
@@ -753,17 +992,17 @@ car::vif(lm(soil_min ~ scale(AHM) * treatment + pre_soil_min, data = C), type = 
 
 # lognormal, gamma, tweedie
 
-m.Gam <- glmmTMB(soil_min ~ year * scale(AHM) * treatment + scale(pre_soil_min) + (1|location/rep),
+m.Gam <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
                  family = Gamma(link = "log"),
                  data = C,
                  REML = FALSE)
 
-m.logN <- glmmTMB(soil_min ~ year * scale(AHM) * treatment + scale(pre_soil_min) + (1|location/rep),
+m.logN <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   data = C,
                   REML = FALSE)
 
-m.twee <- glmmTMB(soil_min ~ year * scale(AHM) * treatment + scale(pre_soil_min) + (1|location/rep),
+m.twee <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE) # twee struggling to converge
@@ -789,11 +1028,10 @@ plotResiduals(sim.Gam, m.Gam$frame$`scale(AHM)`) # bad; adding a dispersion form
 plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_below_total)`) # upper is slightly off
 
 # Add a disp formula
-soil.min <- glmmTMB(soil_min ~ year * scale(AHM) * treatment + scale(pre_soil_min) + (1|location/rep),
+soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
                    family = Gamma(link="log"),
                    dispformula = ~ scale(AHM),
-                   data = C,
-                   REML = FALSE)
+                   data = C)
 
 plot(simulateResiduals(soil.min)) # still fails disp test but it's very close. will accept without further transformations.
 
@@ -801,8 +1039,15 @@ plot(simulateResiduals(soil.min)) # still fails disp test but it's very close. w
 
 summary(soil.min)
 
-View(print(emmeans(soil.min, ~ treatment * year,
+View(print(emmeans(soil.min, ~ year * treatment,
                    type = "response")))
 
 View(print(pairs(emmeans(soil.min, ~ treatment,
                          type = "response"))))
+
+
+
+#  ——————————————————-----------------------------------------------------------
+# 4. Model output tables
+sjPlot::tab_model(total, above.total, below.total)
+

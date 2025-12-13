@@ -13,7 +13,7 @@
 #' 3. If an LRT is not viable, and AIC are super similar, you just gotta pick.
 
 #' @Author Declan Taylor
-#' @Date 02 April 2024
+#' @Date 08 Nov 2025
 
 
 # 1. Load packages -------------------------------------------------------------
