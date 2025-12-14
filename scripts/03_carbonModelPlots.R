@@ -29,7 +29,7 @@ theme_MTPemm <- function(base_size = 15, base_family = "Times") {
 ## 1.2 Colours for the 4 treatments
 scale_trt <- function(scale = c("colour", "fill")) {
   
-  values <- c("#1B7F5A", "#5DA5DA", "#C98C1D", "#4B1D5A")
+  values <- c("#00C48A","#0057FF","#FF8C00","#9C27B0")
   #values <- c("lightgreen", "#5DA5DA", "#C98C1D", "#4B1D5A", "#1B7F5A")
   
   out <- list()
@@ -124,6 +124,7 @@ AHM_ret_interaction <- function(model, plot_letter){
     #coord_flip() +
     labs(x = "Retention treatment",
          y = "AHM – Retention Interaction Slope",
+         tag = plot_letter,
          colour = "year") +
     #scale_shape_manual(
     #  name = "Post-harvest\ninterval",
@@ -363,7 +364,7 @@ model_coeffs <- function(model){
 
 # 4. Between years plot ------------
 
-model_mean_recovery <- function(model, C_pool_name){
+model_mean_recovery <- function(model, C_pool_name, plot_letter){
   emm_df <- as.data.frame(
     emmeans(model, ~ year * treatment,
             type = "response",
@@ -404,6 +405,7 @@ model_mean_recovery <- function(model, C_pool_name){
         "60% retention"  = 4)) +
       labs(x = "Interval since harvest",
            y = paste(C_pool_name, "marginal mean"),
+           tag = plot_letter,
            colour = "Treatment",
            shape = "Treatment") +
       theme_MTPemm(12)
@@ -418,45 +420,36 @@ model_mean_recovery <- function(model, C_pool_name){
 
 ## 1. emtrends with interaction ------------------------------------------------
 emm_compound <- function(model, c_pool, y_cap = NULL){
+  
   a <- AHM_treatment_figure(model, c_pool, "(a)", y_cap) + theme(aspect.ratio = 2) 
   b <- AHM_ret_interaction(model, "(b)") + theme(aspect.ratio = 0.3)
-  c <- model_mean_recovery(model, c_pool) + theme(#legend.position = "none",
+  c <- model_mean_recovery(model, c_pool, "(c)") + theme(#legend.position = "none",
                                                        aspect.ratio = 0.4)
   a + b + c + patchwork::plot_layout(ncol = 1)
   
   ggsave(paste(gsub(" ", "_", c_pool), "_interactions.jpeg"), 
-         scale = 1.8, units = "px",
-         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon")
+         height = 2000, width = 1300, units = "px", scale = 1.8,
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/interaction_plots")
 }
 
 # y-caps: dead_trees = 85 crops outlier point, live.trees = 350, caps error bar
 
-emm_compound(soil.min, "Live Tree C")
+emm_compound(soil.min, "Mineral soil C")
 
 ## 2. emmeans with coeffs ------------------------------------------------------
-#means_coeffs_compound <- function(model, c_pool){
-#  responsePool <-  gsub(".", "_", substitute(model))
+means_coeffs_compound <- function(model, c_pool){
+  
+  responsePool <-  gsub("\\.", "_", (substitute(model)))
 
   a <- model_means(model, responsePool, facet_yrs = "combine", c_pool) + theme(aspect.ratio = 1)
   b <- model_coeffs(model) + theme(aspect.ratio = 2) 
   
   a + b + patchwork::plot_layout(ncol = 2)
   
-  ggsave(paste(gsub(" ", "_", c_pool), "_coeffs.jpeg"), 
-         scale = 3,
+  ggsave(paste0(gsub(" ", "_", c_pool), "_coeffs.jpeg"), 
+         height = 1500, width = 2300, unit = "px", scale = 1.8,
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/coefficients")
 }
- 
-means_coeffs_compound(above.total, "Total C")
 
+means_coeffs_compound(roots, "Root C")
 
-
-
-a <- model_means(live.trees, "live_trees", facet_yrs = "combine", "Live Tree C") + theme(aspect.ratio = 0.7)
-b <- model_coeffs(live.trees) + theme(aspect.ratio = 2) 
-
-a + b + patchwork::plot_layout(ncol = 2)
-
-ggsave("live_trees_coeffs.jpeg", 
-       scale = 3,
-       path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/coefficients")

@@ -228,7 +228,7 @@ belowComp_table <-
   # sum C reservoirs and average across replicates
   summarise(
     roots = mean(rowSums(across(c(liveRoot_lrg, liveRoot_sm, stumpRoot)), na.rm = TRUE)),
-    soil_min = mean(rowSums(across(c(soil_min_15, soil_min_35, soil_min_55)), na.rm = TRUE)),
+    soil_min = mean(soil_min_15), na.rm = TRUE)),
     ff = mean(ff, na.rm = TRUE),
     .by = c(location, treatment, year)
   ) |>
@@ -1018,10 +1018,11 @@ hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblu
 sim.Gam <- simulateResiduals(m.Gam) # "best", but failing dispersion test and 0.75 quantile deviations.
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.logN) # gam much better
+plot(sim.logN) # gam better
 
-testCategorical(sim.logN, catPred = m.logN$frame$treatment) # Gam good
-testDispersion(sim.Gam) # Gam fails
+testCategorical(sim.Gam, catPred = m.Gam$frame$treatment) # Both great
+testCategorical(simulateResiduals(soil.min), catPred = soil.min$frame$year) # Gam homogeneity of variance significant. LogN worse.
+testDispersion(sim.Gam) # Gam fails (p = 0.008)
 testOutliers(sim.Gam)  # Gam good
 
 plotResiduals(sim.Gam, m.Gam$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM improves
@@ -1030,10 +1031,10 @@ plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_below_total)`) # upper is slightly
 # Add a disp formula
 soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
                    family = Gamma(link="log"),
-                   dispformula = ~ scale(AHM),
+                   dispformula = ~ year,
                    data = C)
 
-plot(simulateResiduals(soil.min)) # still fails disp test but it's very close. will accept without further transformations.
+plot(simulateResiduals(soil.min)) # dispformula = ~ year is the only parameter to fix issues.
 
 ### 3.10.4 soil.min marg means ----
 
@@ -1048,6 +1049,10 @@ View(print(pairs(emmeans(soil.min, ~ treatment,
 
 
 #  ——————————————————-----------------------------------------------------------
-# 4. Model output tables
+# 4. Model output tables -------------------------------------------------------
+
 sjPlot::tab_model(total, above.total, below.total)
+sjPlot::tab_model(above.total, live.trees, dead.trees, understory, debris)
+sjPlot::tab_model(below.total, roots, ff, soil.min)
+
 

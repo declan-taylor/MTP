@@ -15,11 +15,26 @@ theme_MTPemm <- function(base_size = 15, base_family = "Times New Roman") {
 }
 
 ## Distinct colour function --------
-scale_C_distinct <- function(scale = c("colour", "fill"), update_legend = TRUE) {
+scale_C_distinct <- function(scale = c("colour", "fill"), palette = 7, update_legend = TRUE) {
   
-  values <- c("#1B7F5A", "#E69F00", "#D55E00", "#CC79A7", "#8ECae6", "grey20", "#0072B2")
+  
+  palettes <- list(
+    `7` = list(
+      values = c("#1B7F5A", "#E69F00", "#D55E00", "#CC79A7", "#8ECae6", "grey20", "#0072B2"),
+      labels = if (update_legend) {
+        c("Live trees", "Dead trees", "Understory", "Debris", "Roots", "Forest floor", "Mineral soil") # option to pretty up the legend
+      } else {NULL}
+    ),
+    `4` = list(values = c("#1B7F5A", "#5DA5DA", "#C98C1D", "#4B1D5A")),
+    `5` = list(
+      values = c("lightgreen", "#5DA5DA", "#C98C1D", "#4B1D5A", "#1B7F5A"))
+  )
+  
+  pal <- palettes[[as.character(palette)]]
+  
+  
   labels <- if (update_legend) {
-    c("1 – Live trees", "2 – Dead trees", "3 – Understory", "4 – Debris", "5 – Roots", "6 – Forest floor", "7 – Mineral soil")
+    c("Live trees", "Dead trees", "Understory", "Debris", "Roots", "Forest floor", "Mineral soil")
   } else {NULL}
   
   out <- list()
@@ -34,7 +49,24 @@ scale_C_distinct <- function(scale = c("colour", "fill"), update_legend = TRUE) 
   out
 }
 
-## 1.3 Calculate Recovery ------
+## 1.3 Grouped long dataframe -------
+figC <- groupedC |> pivot_longer(cols = roots:dead_trees,   # all your carbon columns
+                                 names_to = "c_pool",
+                                 values_to = "carbon") |>
+  
+  # Assign indices to the carbon pools
+  mutate(pool_pos = c("soil_min" = 1,
+                      "ff" = 2,
+                      "roots" = 3,
+                      "debris" = 4,
+                      "understory" = 5,
+                      "live_trees" = 6,
+                      "dead_trees" = 7)[c_pool],
+         # Reorder the locations by aridity.
+         location = fct_reorder(location, AHM, .desc = TRUE))
+
+
+## 1.4 Calculate Recovery ------
     #' as an annualized subtraction, resistant to small changes in small pools yr 3 - yr 1. Divided by Δy.
     #' In these scenarios, we will need to again drop the controls because there is no year 1.
 
@@ -163,6 +195,81 @@ delta_carbon <-
 
 # 2. Basic stocks figures  -------------------------------------------------------------
 
+## 2.1 Carbon against location ----
+
+c_v_loc <- 
+  ggplot(figC %>%
+           # Order sites by AHM
+           mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
+                  year = fct_reorder(year, meas_seq)) %>%
+           summarise(carbon = mean(carbon),
+                     AHM = mean(AHM),
+                     .by = c(location, year, meas_seq, c_pool, pool_pos)),
+         aes(location,carbon,
+             fill = c_pool)) +
+  geom_col() +
+  scale_fill_viridis_d(option = "cividis") +
+  labs(#x = "Location\n\u2192 Increasing site-averaged annual heat-moisture index (AHM) \u2192",
+    x = "Location<br><span style='font-size:9pt;'>Increasing site-averaged annual heat-moisture index (AHM) \u2192</span>",
+    y = "Carbon (Mg/ha)",
+    fill = "Carbon Pool") +
+  theme_MTPemm(base_size = 12) +
+  theme(
+    legend.position = "right",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.title = ggtext::element_markdown()
+  ) + 
+  facet_grid(~ year)
+
+
+## 2.2 Carbon against treatment ----
+
+c_v_treat <- 
+  ggplot(figC %>%
+           # Order sites by AHM
+           mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
+                  year = fct_reorder(year, meas_seq)) %>%
+           summarise(carbon = mean(carbon),
+                     AHM = mean(AHM),
+                     .by = c(treatment, year, meas_seq, c_pool, pool_pos)),
+         aes(treatment,carbon,
+             fill = c_pool)) +
+  geom_col() +
+  scale_fill_viridis_d(option = "cividis") +
+  labs(x = "year retention",
+       y = "Carbon (Mg/ha)",
+       fill = "Carbon Pool") +
+  theme_MTPemm(base_size = 12) +
+  theme(
+    legend.position = "right",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.title = ggtext::element_markdown()
+  ) + 
+  facet_grid( ~ year)
+
+
+## 2.3 Master overview figures
+rm_x_text = theme(axis.title.x=element_blank(),
+                  axis.text.x=element_blank(),
+                  axis.ticks.x=element_blank())
+rm_fct_labs = theme(strip.text = element_blank())
+
+## 3.1 Retention ----
+
+(pct_v_loc + guides(fill="none") + rm_x_text) + 
+  (rich_v_loc + rm_x_text + rm_fct_labs) + 
+  (shan_v_loc + guides(fill="none") + rm_x_text + rm_fct_labs) + 
+  (c_v_treat + rm_fct_labs) + 
+  plot_layout(ncol = 1)
+
+## 3.2 Location ----
+
+(pct_v_loc + guides(fill="none") + rm_x_text) + 
+  (rich_v_loc + rm_x_text + rm_fct_labs) + 
+  (shan_v_loc + guides(fill="none") + rm_x_text + rm_fct_labs) + 
+  (c_v_loc + rm_fct_labs) + 
+  plot_layout(ncol = 1)
+
 # 3. Aggregate recovery figures ------------------------------------------------
 
 ## 3.1 All aggregate pools -----------
@@ -174,12 +281,12 @@ ggplot(deltaC,
   geom_col() +
   geom_hline(yintercept = 0) +
   # Label the bars
-  geom_text(
-    aes(label = #pool_pos),
-          ifelse(abs(carbon) > 1, pool_pos, "")),
-    position = position_stack(vjust = 0.5),
-    size = 2.5,
-    colour = "white") +
+  #geom_text(
+  #  aes(label = #pool_pos),
+  #        ifelse(abs(carbon) > 1, pool_pos, "")),
+  #  position = position_stack(vjust = 0.5),
+  #  size = 2.5,
+  #  colour = "white") +
   
   scale_C_distinct(scale = "fill") +
   labs(#x = "Location\n\u2192 Increasing site-averaged annual heat-moisture index (AHM) \u2192",
@@ -205,24 +312,23 @@ ggsave("recovery_aggregate.jpeg",
  ## 3.2 Aboveground Pools ----------
 above_recovery <- 
   ggplot(delta_carbon |>
-           filter(pool_pos <= 8),
+           filter(pool_pos <= 6),
          aes(location, carbon,
              fill = c_pool)) +
     geom_col() +
     geom_hline(yintercept = 0) +
     # Label the bars
-    geom_text(
-      aes(label = #pool_pos),
-            ifelse(abs(carbon) > 1, pool_pos, "")),
-      position = position_stack(vjust = 0.5),
-      size = 2.5,
-      colour = "white") +
+    # geom_text(
+    #  aes(label = #pool_pos),
+    #        ifelse(abs(carbon) > 1, pool_pos, "")),
+    #  position = position_stack(vjust = 0.5),
+    #  size = 2.5,
+    #  colour = "white") +
     
     scale_fill_manual(
-      values = c("#1B7F5A", "#E69F00", "#D55E00", "#CC79A7", "#F0E442", "#8ECae6", "grey20", "#0072B2"),
-      labels = c("1 – Live trees (lrg)", "2 – Live trees (sm)", "3 – Dead trees", 
-          "4 – Shrubs", "5 – Herbs", "6 – Bryoids", 
-          "7 – Woody debris (small - fine)", "8 - Woody debris (coarse)")) +
+      values = c("#1B7F5A", "#F0E442", "grey80", "#D55E00", "#8ECae6", "#0072B2"),
+      labels = c("Live trees (lrg)", "Live trees (sm)", "Dead trees", 
+          "Shrubs", "Herbs", "Bryoids")) +
     labs(
       x = "Location<br><span style='font-size:9pt;'>Decreasing site-averaged annual heat-moisture index (AHM) \u2192</span>",
       y = "Carbon stock change (Mg ha<sup>-1</sup> yr<sup>-1</sup>)",
@@ -246,17 +352,17 @@ below_recovery <-
     geom_col() +
     geom_hline(yintercept = 0) +
     # Label the bars
-    geom_text(
-      aes(label = #pool_pos),
-            ifelse(abs(carbon) > 1, pool_pos, "")),
-      position = position_stack(vjust = 0.5),
-      size = 2.5,
-      colour = "white") +
+    # geom_text(
+    #  aes(label = #pool_pos),
+    #        ifelse(abs(carbon) > 1, pool_pos, "")),
+    #  position = position_stack(vjust = 0.5),
+    #  size = 2.5,
+    #  colour = "white") +
     
     scale_fill_manual(
       values = c("#F0E442", "#E69F00", "#8ECae6", "#0072B2", "grey20"),
-      labels = c("7 – Woody debris (small - fine)", "8 - Woody debris (coarse)",
-                 "9 - Forest floor", "10 - Mineral soil (to 15cm)", "11 - Roots")) +
+      labels = c("Woody debris (small - fine)", "Woody debris (coarse)",
+                 "Forest floor", "Mineral soil (to 15cm)", "Roots")) +
     labs(
       x = "Location<br><span style='font-size:9pt;'>Decreasing site-averaged annual heat-moisture index (AHM) \u2192</span>",
       y = "Carbon stock change (Mg ha<sup>-1</sup> yr<sup>-1</sup>)",
@@ -277,11 +383,11 @@ above_recovery + theme(axis.title.x = element_blank()) +
   patchwork::plot_layout(ncol = 1)
 
 # Removing more labels (looks worse?)
-above_recovery + theme(axis.title.x = element_blank(),
-                       axis.text.x = element_blank()) + 
-  below_recovery + theme(strip.text = element_blank(),
-                         strip.background = element_blank()) + 
-  patchwork::plot_layout(ncol = 1)
+ #above_recovery + theme(axis.title.x = element_blank(),
+#                       axis.text.x = element_blank()) + 
+#  below_recovery + theme(strip.text = element_blank(),
+#                         strip.background = element_blank()) + 
+#  patchwork::plot_layout(ncol = 1)
 
 ggsave("recovery_by_component.jpeg", 
        scale = 0.9, units = "px",

@@ -556,3 +556,97 @@ above.total.outlier <- glmmTMB(above_total ~ scale(AHM) * treatment + scale(pre_
 AHM_treatment_figure(above.total.outlier, "(a)") + theme(aspect.ratio = 1) + interaction_slope_figure(above.total.outlier, "(d)") + theme(aspect.ratio = 0.3) + patchwork::plot_layout(ncol = 1) # export 1000x1600px
 
 
+
+# 8. Recovery figures per-carbon pool
+#' Written and run based on a current version of 01_carbonFigures. Code is copied here for redundancy.
+#' 
+#' 
+delta_carbon <- 
+  carbon |>
+  summarise(retention = retention,
+            canopy = canopy,
+            AHM = AHM,
+            roots = sum_or_na(liveRoot_lrg, liveRoot_sm, stumpRoot),
+            soil_min_15 = soil_min_15,
+            ff = ff,
+            cwd = cwd,
+            sfwd = sum_or_na(cwd, swd, fwd),
+            bryoid = bryoid,
+            herb = herb,
+            shrub = sum_or_na(shrub_lrg, shrub_sm),
+            liveTree_lrg = liveTree_lrg,
+            liveTree_sm = liveTree_sm,
+            dead_trees = sum_or_na(stump, deadTree_sm, deadTree_lrg),
+            .by = c(location, treatment, rep, NFI_id, year, meas_seq)) |>
+  left_join(veg |>
+              mutate(yyyy = as.numeric(substr(date, 1, 4))) |>
+              distinct(NFI_id, meas_seq, yyyy),
+            by = c("NFI_id", "meas_seq")) |>
+  
+  # Paste in a value for the missing 2502002 in veg.  
+  mutate(yyyy = case_when(NFI_id == 2502002 & meas_seq == 1 ~ 2019,
+                          .default = yyyy)) |>
+  
+  # Pull out the pre-logging data and create the subtraction
+  filter(meas_seq != 0 & treatment != "control") |>
+  filter(NFI_id != 2504001) |>
+  
+  ungroup() |>
+  relocate(location, AHM, treatment, retention, rep, NFI_id, year, meas_seq, yyyy) |>
+  
+  # subtract 3 (or 4)y-after by 1y-post.
+  summarise(
+    across(yyyy:dead_trees,
+           ~ .[meas_seq == 2] - .[meas_seq == 1]),
+    .by = c(location, rep, treatment, NFI_id, AHM))|>
+  
+  # annualize the carbon deltas
+  mutate(across(roots:dead_trees,
+                ~ . / yyyy)) |>
+  select(-c(yyyy)) |>
+  
+  pivot_longer(cols = roots:dead_trees,
+               names_to = "c_pool",
+               values_to = "carbon") |>
+  # ---- For plotting: order sites by AHM and C pools by 'height' ---
+  mutate(pool_pos = c("roots" = 11,
+                      "soil_min_15" = 10,
+                      "ff" = 9,
+                      "cwd" = 8,
+                      "sfwd" = 7,
+                      "bryoid" = 6,
+                      "herb" = 5,
+                      "shrub" = 4,
+                      'liveTree_lrg' = 1,
+                      'liveTree_sm' = 2,
+                      "dead_trees" = 3)[c_pool],
+         # Reorder the locations by aridity.
+         location = fct_reorder(location, AHM, .desc = TRUE)) |>
+  mutate(c_pool = fct_reorder(c_pool, pool_pos)) |>
+  summarise(carbon = mean(carbon),
+            AHM = mean(AHM),
+            .by = c(location, treatment, c_pool, pool_pos))
+
+for (i in unique(delta_carbon$c_pool)) {
+
+  ggplot(delta_carbon |>
+           filter(c_pool == i),
+         aes(location, carbon,
+             fill = c_pool)) +
+  geom_col(colour = "#1B7F5A") +
+  geom_hline(yintercept = 0) +
+    labs(
+      x = "Location<br><span style='font-size:9pt;'>Decreasing site-averaged annual heat-moisture index (AHM) \u2192</span>",
+      y = "Carbon stock change (Mg ha<sup>-1</sup> yr<sup>-1</sup>)",
+      tag = paste(i)) +
+    theme_MTPemm(base_size = 12) +
+    theme(
+      legend.position = "none",
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
+      axis.title = ggtext::element_markdown()
+    ) + 
+    facet_grid(~ treatment)
+
+  ggsave(paste0(i, "_recovery.jpeg"),
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/recovery_by_pool")
+}
