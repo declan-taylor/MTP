@@ -250,3 +250,30 @@ richness %>% select(-c(GERMINANT)) %>%
   filter(is.na(BRYOID) | is.na(HERB) | is.na(SHRUB) | is.na(TREE)) %>% 
   arrange(meas_seq, treatment)
 , file = "./info_for_boss/missing_veg.csv")
+
+
+
+### 4. Addressing the burned data at Alex Fraser---- 
+
+#' Spring2025: Jean and Suzanne decided to include this, so we need to repair the treatment
+#' info upstream of the rest of the data cleaning.
+#' Fall 2025: I really don't think we should be including the burned data, so 
+#' I commented out the code below, removed it from vegData.R, and left it in vegCleaning.R.
+
+# Looking for the correct treatments from the climateNFI dataframe
+
+climateNFI %>%
+  select(c(NFI_id, treatment)) %>%
+  filter(NFI_id %in% unique(
+    (filter(veg2017_2021, grepl("burn", treatment)))$NFI_id # burned NFI_id plots
+  ))
+
+#veg2017_2021 <- veg2017_2021 %>%
+#  mutate(treatment = case_when(
+#    NFI_id == 2508011 ~ "seed tree",
+#    NFI_id == 2508012 ~ "30% retention",
+#    NFI_id == 2508013 ~ "60% retention",
+#    NFI_id == 2508014 ~ "clearcut",
+#    NFI_id == 2508015 ~ "control",
+#    .default = treatment
+#  ))
