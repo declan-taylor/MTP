@@ -6,14 +6,14 @@ library(here)
 # Climate and NFI
 source("./scripts/joining_aridity.R")
 
-# vegData
+# vegData (to extract canopy cover)
 source("./scripts/vegData.R")
 
 # Carbon
 carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   mutate(
     year = case_when(
-      # Give the meas_seq more descriptive names, and set a coresponding index.
+      # Give the meas_seq more descriptive names, and set a corresponding "year" index.
       meas_seq == "pre" ~ "pre-logging",
       meas_seq == 1 ~ "1yr post",
       meas_seq == 3 ~ "3yr post",
@@ -63,7 +63,7 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
     #' Remove the soil data below 15cm in year 1 as it's mostly missing.
     #' DEC 13: commenting this out because I'm dropping everything below 15cm. 
     #' It is unreasonable to model the change when sometimes more mineral soil was 
-    #' measured.
+    #' measured. See lines 57-58 above.
     # soil_min_35 = case_when(meas_seq == 1 ~ NA, .default = soil_min_35),
     # soil_min_55 = case_when(meas_seq == 1 ~ NA, .default = soil_min_55)
   ) %>%

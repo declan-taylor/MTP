@@ -411,7 +411,7 @@ above.total <-  glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_
 summary(above.total)
 # reducing random effect structure to location:rep as all the variance is captured there.
 
-### 3.2.5 above_total analysis ----
+### 3.2.4 above_total analysis ----
 
 # Marginal means averaged over distribution of AHM
 View(print(emmeans(above.total, ~ year * treatment,
@@ -620,18 +620,18 @@ car::vif(lm(understory ~ scale(AHM) * treatment + pre_understory, data = C), typ
 
 ### 3.5.2 candidate models -----------------------------------------------------
 
-m.ziG <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
+m.ziG <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
                  family = ziGamma(link="log"),
                  ziformula = ~ 1,
                  data = C,
                  REML = FALSE)
 
-m.twee <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
+m.twee <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE)
 
-m.logN <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
+m.logN <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   ziformula = ~ 1,
                   data = C,
@@ -649,15 +649,16 @@ sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.logN) # twee does better on quantile deviations, only one to fully pass
+plot(sim.ziG) # logN best qqplot, twee best quantile deviations
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment)
-testDispersion(sim.twee)
-testOutliers(sim.twee)
+testCategorical(sim.logN, catPred = m.logN$frame$treatment)
+testDispersion(sim.logN) # twee the best, ziG the worst
+testOutliers(sim.ziG) #ziG the best
 
-understory <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_dead_trees) + (1|location/rep/NFI_id),
-                      family = tweedie(link = "log"),
-                      data = C)
+plotResiduals(sim.ziG, C$AHM) # ziG is the best here
+plotResiduals(sim.ziG, fitted(m.ziG)) #twee looks better
+# issues on both residual examinations for the logN model.
+# splines on AHM don't meaninfully fix the problem. coefficients appear robust.
 
 ### 3.5.4 EMMs ----
 

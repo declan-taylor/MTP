@@ -1,17 +1,3 @@
-mod1b<- glm(Sepal.Length  ~ 1, data = iris)
-summary(mod1b) #look at the null and residual deviance. output. 
-
-
-ggplot(iris, aes(x = Species, y = Sepal.Length))+
-  ggdist::stat_halfeye(point_interval = "mean_qi") +
-geom_segment( aes(x= Species, 
-                  xend = as.numeric(Species)+1, 
-                  y = mean(Sepal.Length), 
-                  yend = mean(Sepal.Length), 
-                  colour = Species),
-              size = 0.6, 
-              linetype = "dashed")
-
 # 1. Setup ---------------------------------------------------------------------
 
 ## 1.1 Universal serif font theme
@@ -432,9 +418,9 @@ emm_compound <- function(model, c_pool, y_cap = NULL){
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/interaction_plots")
 }
 
-# y-caps: dead_trees = 85 crops outlier point, live.trees = 350, caps error bar
+# y-caps: dead_trees = 85 crops outlier point, live.trees = 350, above.total = 220 caps error bar
 
-emm_compound(soil.min, "Mineral soil C")
+emm_compound(above.total, "Total Aboveground C", y_cap = 220)
 
 ## 2. emmeans with coeffs ------------------------------------------------------
 means_coeffs_compound <- function(model, c_pool){
@@ -448,8 +434,8 @@ means_coeffs_compound <- function(model, c_pool){
   
   ggsave(paste0(gsub(" ", "_", c_pool), "_coeffs.jpeg"), 
          height = 1500, width = 2300, unit = "px", scale = 1.8,
-         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/coefficients")
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/model_coefficients")
 }
 
-means_coeffs_compound(roots, "Root C")
+means_coeffs_compound(above.total, "Aboveground C")
 
