@@ -316,7 +316,7 @@ testCategorical(sim.logN, catPred = m.logN$frame$treatment) # logN fails
 testDispersion(sim.logN) # 
 testOutliers(sim.Gam) # Gam & logN are the best
 
-# Go with gamma
+# Go with gamma, also lowest AIC
 
 total <- glmmTMB(total ~ year * treatment * scale(AHM) + scale(pre_total) + 
                    (1|location/NFI_id),
@@ -403,6 +403,8 @@ tapply(residuals(sim.Gam, type = "response"), m.Gam$frame$treatment, sd)
 testDispersion(sim.Gam)
 testOutliers(sim.Gam)
 
+# Gam also wins AIC
+
 above.total <-  glmmTMB(above_total ~ year * treatment * scale(AHM) + scale(pre_above_total) + (1|location:rep) + (1 | location:rep:NFI_id),
                         family = Gamma(link="log"),
                         data = C,
@@ -472,7 +474,7 @@ min(C$live_trees[C$live_trees > 0], na.rm = TRUE) # 0.001081104
 m.logN <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_live_trees) + (1|location/rep/NFI_id),
                   family = lognormal(),
                   ziformula = ~ 1,
-                  data = C, REML = FALSE)
+                  data = C, REML = FALSE) # convergence issues
 
 ### 3.3.3 validation ----
 
@@ -584,7 +586,7 @@ dead.trees <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dea
                  ziformula = ~ 1,
                  data = C)
 
-# Go with ziG, it is the best
+# Go with ziG, it is the best, comparable AIC with twee.
 
 ### 3.4.4 EMMs ----
 summary(dead.trees) # variance is captured in the finest scale of random effects.
@@ -658,7 +660,13 @@ testOutliers(sim.ziG) #ziG the best
 plotResiduals(sim.ziG, C$AHM) # ziG is the best here
 plotResiduals(sim.ziG, fitted(m.ziG)) #twee looks better
 # issues on both residual examinations for the logN model.
-# splines on AHM don't meaninfully fix the problem. coefficients appear robust.
+# splines on AHM don't meaningfully fix the problem. coefficients appear robust.
+# twee best AIC.
+
+understory <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
+                  family = tweedie(link = "log"),
+                  data = C)
+
 
 ### 3.5.4 EMMs ----
 
@@ -713,7 +721,7 @@ performance::check_collinearity(m.logN, interaction = TRUE)
 # linear residuals examination:
 hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # Gam looks great
 
-sim.Gam <- simulateResiduals(m.Gam) # passes KS but quantile deviations are worse.
+sim.Gam <- simulateResiduals(m.Gam) # passes KS but quantile deviations are worse. lower AIC
 sim.logN <- simulateResiduals(m.logN) # fails KS but better quantile deviations
 
 plot(sim.Gam)
@@ -802,7 +810,7 @@ testOutliers(sim.twee) # Gam handles outliers better
 
 below.total <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_below_total) + (1|location/rep:NFI_id),
                        family = Gamma(link="log"),
-                       data = C)
+                       data = C) # comparable AIC to twee
 
 ### 3.7.4 below_total marginal means ----
 
@@ -843,7 +851,7 @@ m.ziG <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|l
 m.twee <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|location/rep/NFI_id),
                   family = tweedie(link = "log"),
                   data = C,
-                  REML = FALSE)
+                  REML = FALSE) # much lower AIC
 
 ### 3.8.3 validation ----
 # m.ziG, m.twee
@@ -856,9 +864,9 @@ hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblu
 sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee) # clear winner
 
-plot(sim.ziG) # Twee better
+plot(sim.twee) # Twee better
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # both significant test for homogeneity of variances, not major
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # both significant Levene test, not major
 testDispersion(sim.twee)
 testOutliers(sim.twee) 
 
@@ -866,7 +874,6 @@ tapply(residuals(sim.twee, type = "response"), m.twee$frame$treatment, sd) # max
 
 roots <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|location/rep:NFI_id),
                  family = tweedie(link = "log"),
-                 dispformula = ~ treatment,
                  data = C)
 
 ### 3.8.4 roots carbon analysis ----
@@ -950,7 +957,7 @@ testCategorical(sim.twee, catPred = m.twee$frame$treatment) # all are good
 testDispersion(sim.Gam) # Gam has the lowest pvalue
 testOutliers(sim.Gam) 
 
-# Selecting tweedie because it makes the most conceptual sense.
+# Selecting tweedie because it makes the most conceptual sense. ziG, twee, same AIC
 
 ff <- glmmTMB(ff ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/rep:NFI_id),
               family = tweedie(link = "log"),
@@ -1018,21 +1025,20 @@ hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblu
 
 sim.Gam <- simulateResiduals(m.Gam) # "best", but failing dispersion test and 0.75 quantile deviations.
 sim.logN <- simulateResiduals(m.logN)
+sim.twee <- simulateResiduals(m.twee)
 
-plot(sim.logN) # gam better
+plot(sim.Gam) # gam better than logN. Twee slightly flatter,
 
 testCategorical(sim.Gam, catPred = m.Gam$frame$treatment) # Both great
 testCategorical(simulateResiduals(soil.min), catPred = soil.min$frame$year) # Gam homogeneity of variance significant. LogN worse.
 testDispersion(sim.Gam) # Gam fails (p = 0.008)
 testOutliers(sim.Gam)  # Gam good
 
-plotResiduals(sim.Gam, m.Gam$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM improves
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM improves
 plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_below_total)`) # upper is slightly off
 
-# Add a disp formula
-soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
+soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep),
                    family = Gamma(link="log"),
-                   dispformula = ~ year,
                    data = C)
 
 plot(simulateResiduals(soil.min)) # dispformula = ~ year is the only parameter to fix issues.
