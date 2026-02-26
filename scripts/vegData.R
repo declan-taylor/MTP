@@ -146,7 +146,11 @@ veg <- bind_rows(veg2017_2021
       # Give the meas_seq more descriptive names, and set a corresponding "year" index.
       meas_seq == 0 ~ "pre-logging",
       meas_seq == 1 ~ "1yr post",
-      meas_seq == 2 ~ "3yr post")
+      meas_seq == 2 ~ "3yr post"),
+    
+    year = factor(year, levels=c('pre-logging',
+                                           '1yr post',
+                                           '3yr post'))
     )
 
 rm(veg2017_2021, veg_2024)
@@ -169,6 +173,7 @@ total_calcs <- veg %>%
   arrange(meas_seq, NFI_id)
 
 ## 2.2 Calculating shannon and richness per veg group ----
+
 group_calcs <- veg %>%
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
@@ -181,7 +186,7 @@ group_calcs <- veg %>%
           richness = n_distinct(spp),
           shannon = sum(shannon))
 
-# 3. Assemble the master data frames for modelling. ----
+# 3. Assemble the data frames for modelling ------------------------------------
 
 # Creating 0 row for 2502002 1-yr post, which actually had nothing living.
 
@@ -199,7 +204,8 @@ pre_logging <- bind_rows(
   filter(group_calcs, meas_seq == 0), # pre logging by veg group
 )
 
-# Assemble datasets for analysis
+## 3.1 Shannon ---- 
+
 shannon <- group_calcs %>%
   ungroup() %>%
   # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
@@ -232,18 +238,24 @@ shannon <- group_calcs %>%
               select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
+## 3.2 Richness -----
+
 richness <- group_calcs %>%
   ungroup() %>%
-  # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+  
+  # Add all-functional-group values
   bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
   bind_rows(NAR.2502002) %>%
+  
   # Remove pre-logging from long data
   filter(meas_seq != 0) %>%
+  
   # Transform data to make each veg Group it's own column.
   pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq", "year"),
               names_from = vegGroup,
               values_from = richness) %>%
+  
   # Add pre-logging back in as it's own column
   left_join(pre_logging %>%
               pivot_wider(id_cols = c("location", "treatment", "NFI_id"),
@@ -251,6 +263,7 @@ richness <- group_calcs %>%
                           names_prefix = "pre",
                           values_from = richness),
             by = c("location", "treatment", "NFI_id")) %>%
+  
   # Add a canopy percent cover value in place of the treatment value.
   left_join(veg %>%
               filter(EC_id == "A") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
@@ -263,6 +276,37 @@ richness <- group_calcs %>%
               select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
+
+
+## 3.3 Percent Cover ----
+
+pctCov <- group_calcs %>%
+  ungroup() %>%
+  bind_rows(total_calcs%>%
+              mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(NAR.2502002) %>%
+  filter(meas_seq != 0) %>%
+  
+  # Converting percent cover to a decimal percent to see if it helps the models. Still can exceed 1.
+#  mutate(total_pct = total_pct/100) %>% 
+  
+  
+  pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq", "year"),
+              names_from = vegGroup,
+              values_from = total_pct) %>%
+  left_join(pre_logging %>%
+              pivot_wider(id_cols = c("location", "treatment", "NFI_id"),
+                          names_from = vegGroup,
+                          names_prefix = "pre",
+                          values_from = total_pct),
+            by = c("location", "treatment", "NFI_id")) %>%
+  replace(is.na(.), 0) %>% # All NAs are true 0s.
+  left_join(climateNFI %>%
+              select(NFI_id, treatment, AHM, replicate),
+            by = c("NFI_id", "treatment"))
+
+
+# ————————----
 veg_long <- group_calcs %>%
   ungroup() %>%
   add_row(filter(NAR.2502002, vegGroup != "TOTAL")) %>% # 2502002 has nothing alive
@@ -285,6 +329,5 @@ veg_long <- group_calcs %>%
   left_join(climateNFI %>%
               select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
-
 
 rm(NAR.2502002, group_calcs, total_calcs, pre_logging)
