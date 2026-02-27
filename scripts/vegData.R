@@ -4,7 +4,7 @@
 #' is a stable backup of some of the code in the report.
 
 #' @Author Declan Taylor
-#' @Date 20 April 2024
+#' @Date 20 April 2025
 
 
 
@@ -17,7 +17,6 @@ library(tidyverse)
 veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
 # renaming columns
 colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
-  
 
 ## 1.2 Adding in 2024 data----
 
@@ -47,17 +46,23 @@ colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "
 
 ## 1.3 Combine and cleaning data ----
 
-veg <- bind_rows(veg2017_2021
-                 , veg_2024) %>%
+veg <- bind_rows(veg2017_2021, veg_2024) %>%
   ungroup() %>%
   
-  # Fix the species codes
+  # Fix the species codes on direction from Jean, largely reflecting typos and
+  # obvious mistakes.
   mutate(spp = gsub(" {2,}", " ", spp),
          spp = gsub("0", "O", spp),
          spp = gsub("^SMI RAC$", "SMIL RAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
          spp = gsub("^PSEU MEN$", "PSEU MEN MEN", spp),
          spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
+         spp = gsub("ACTA RUB", "ACTE RUB", spp),
+         spp = gsub("ALLI CAN", "ALLI CER", spp),
+         spp = gsub("ALNU SIT", "ALNU VIR", spp),
+         spp = gsub("ALNU SPP", "ALNU VIR", spp),
+         spp = gsub("BRYO EUS", "BRYOFUS", spp),
+         spp = gsub("MAHO SPP", "MAHO AQU", spp),
          # Set the unknowns to work with the 4-letter genus system. Could make these more general.
          spp = gsub("MOSS UNK", "UNKN MOSS", spp),
          spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
@@ -70,14 +75,31 @@ veg <- bind_rows(veg2017_2021
          
          # Fixing the veg groups where species are assigned more than one.
          vegGroup = case_when(
-           spp == "LARI OCC" ~ "TREE",
            spp == "TORT RUR" ~ "BRYOID",
            spp == "RUBU URS" ~ "SHRUB",
            spp == "ABIE GRA" ~ "TREE",
            spp == "VACC SCO" ~ "SHRUB",
            spp == "SANG CAN" ~ "HERB",
+           spp == "JUNI SCO" ~ "SHRUB",
+           spp == "LYCO ANN" ~ "HERB",
+           spp == "ORTH SEC" ~ "HERB",
+           
            .default = vegGroup)
          ) %>%
+  
+  # More species code fixes, this time from an external dataframe 
+  # removing the factorial nature of spp to support merging in the external dataframe
+  mutate(spp = as.character(spp)) |>
+  left_join(read_csv("./data/vegetation/sppCode_fixes.csv",
+                     col_names = c("location", "NFI_id", "treatment", "rep", "date", "meas_seq", "plotRad", "EC_id", "sppIndex", "spp_new")) %>%
+              select(NFI_id, meas_seq, EC_id, sppIndex, spp_new) %>%
+              mutate(EC_id = as.factor(EC_id)))  |>
+  
+  # When the new sppCode is different, replace the old one with the new one.
+    mutate(spp = case_when(spp != spp_new ~ spp_new,
+                           .default = spp),
+           spp = as.factor(spp)) |>
+  dplyr::select(-c(spp_new)) %>%
   
   mutate(
     # Fix mixed up treatments
