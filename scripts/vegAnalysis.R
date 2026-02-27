@@ -13,7 +13,6 @@
 
 library(lattice)
 library(glmmTMB)
-library(performance)
 library(DHARMa)
 library(emmeans)
 
@@ -45,7 +44,11 @@ explore_variables <- function(data, response_var_as_string, var_list){
 }
 
 ## 1.2 Load data ----
-source("./scripts/vegData.R")
+source("./scripts/carbonData.R")
+
+shannon <- dplyr::filter(shannon, treatment != "control")
+richness <- dplyr::filter(richness, treatment != "control")
+pctCov <- dplyr::filter(pctCov, treatment != "control")
 
 #  ——————————————---------------------------------------------------------------
 # 2. Shannon models  -----------------------------------------------------------
@@ -55,165 +58,92 @@ source("./scripts/vegData.R")
 ### 2.1.1 visualization ----
 boxplot(shannon$TOTAL) # Three zero values; they are outliers in the boxplot. Not a big deal.
 
-hist(shannon$TOTAL, breaks=30) # fairly normal
+hist(shannon$TOTAL, breaks=30) # left skewed
 ggplot(shannon, aes(x = TOTAL)) + 
   geom_density() + 
   theme_classic() # response variable is slightly left skewed & bimodal
-shapiro.test(shannon$TOTAL) # p = 0.03472
-summary(shannon$TOTAL) # mean = 1.901
+shapiro.test(shannon$TOTAL) # p = 0.02041
+summary(shannon$TOTAL) # mean = 1.896, includes 0s.
 qqnorm(shannon$TOTAL)
 qqline(shannon$TOTAL) # small left skew apparent on qqplot; treat as gaussian
 
 explore_variables(shannon, "TOTAL", c("AHM","canopy", "retention", "preTOTAL", "BRYOID", "HERB", "SHRUB", "TREE", "GERMINANT"))
-# From this figure we can see that RF replicate 4 has no pre-logging data, so we
-# are going to drop it from the model. Also, it's good to see correlation between 
-# the various vegGroup components and the total shannon.
 
 ggplot(aes(x = canopy,
            y = TOTAL,
            colour = meas_seq,
            group = meas_seq),
-           data = shannon)+
+       data = shannon)+
   geom_point()+
   geom_smooth(method = "lm",
-              se = FALSE)
-
-# Colinearity
-# If you have categorical predictions, you will get generalized VIFs (GVIFs).
-car::vif(lm(TOTAL ~ scale(AHM) * treatment + preTOTAL, data = shannon)) # nothing >= 5.
+              se = FALSE) # negative trend with increasing canopy cover in year 2.
 
 ### 2.1.2 candidate models -----------------------------------------------------
 # total model, normal distribution
-total.shannon <- glmmTMB(TOTAL ~ scale(AHM) + treatment + preTOTAL + meas_seq + (1|location/replicate),
-                                  data = shannon,
-                                  family = gaussian(),
-                         REML = FALSE,
-                         na.action = "na.fail")
-# tested this model with lme4 and the results were the same.
+m.Gaus <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                         data = shannon,
+                         family = gaussian(),
+                         REML = FALSE)
 
-# try adding interaction term
-total.shannon.2 <- glmmTMB(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
-                           data = shannon,
-                           family = gaussian(),
-                           REML = FALSE,
-                           na.action = "na.fail")
+m.ziG <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                 data = shannon,
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 REML = FALSE)
+
+m.logN <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = lognormal(link = "log"),
+                  ziformula = ~ 1,
+                  REML = FALSE)
+
+m.twee <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = tweedie(link = "log"),
+                  REML = FALSE)
 
 
 ### 2.1.3 validation ----
+# m.Gaus, m.logN, m.ziG, m.twee
 
-check_model(total.shannon)
-check_model(total.shannon.2) # worse linearity
+sim.Gaus <- simulateResiduals(m.Gaus)
+sim.ziG <- simulateResiduals(m.ziG) # fails dispersion
+sim.twee <- simulateResiduals(m.twee) # fails KS
+sim.logN <- simulateResiduals(m.logN) 
+# all fail the quantile deviations and combined adjusted quantile test.
 
-anova(total.shannon.2, total.shannon, test = "Chisq") # p-value = 0.7279, AIC of total.shannon is much lower.
+plot(sim.Gaus) # heteroskedasticity looks okay
+plot(sim.ziG) #nope
+plot(sim.logN) # curved
+plot(m.twee) # no go. 
 
-# linear residuals examination:
-hist(resid(total.shannon), breaks = 30, main = "Residual Distribution", col = "lightblue")
-hist(resid(total.shannon.2), breaks = 30, main = "Residual Distribution", col = "lightblue")
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$year) # Gaus weirdly good
+tapply(residuals(sim.Gaus, type = "response"), m.Gaus$frame$treatment, sd) #heteroskedasticity is fairly large.
 
-sim <- simulateResiduals(total.shannon)
-sim.2 <- simulateResiduals(total.shannon.2)
-plot(sim)
-plot(sim.2)
+testDispersion(sim.Gaus) # Gaus good
+testOutliers(sim.Gaus) # Gaus good
+performance::check_singularity(m.Gaus) # No singularity fit
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # logN fails
 
-plotResiduals(sim, form = shannon$preTOTAL)
+total.shannon <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                         data = shannon,
+                         family = gaussian()) 
 
-testCategorical(sim, catPred = shannon$AHM)
-testCategorical(sim.2, catPred = shannon$treatment)
+m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
+              data = shannon,
+              family = gaussian()) 
 
-testDispersion(sim)
-testOutliers(sim)
-
-# Q-Q plot
-qqnorm(resid(total.shannon))
-qqline(resid(total.shannon), col = "red")
-shapiro.test(resid(total.shannon)) # p = 0.1. Residuals are normal
-check_model(total.shannon) 
-
-
-### 2.1.4 model selection ----
-# Models appear heteroscedastic. total.shannon has by far the lowest AIC. 
-compare_performance(total.shannon, total.shannon.2, total.shannon.3, total.shannon.4) # Keep total.shannon or .2.
-
-MuMIn::dredge(total.shannon) # Full model looking good, second best, includes AHM, insignificant difference to AIC.
-MuMIn::dredge(total.shannon.2) # Interaction term indicates lower AICc (299 vs 292). 
-
-summary(total.shannon.2) # AHM/treatment interactions are insignificant (p > 0.3).
-rm(list = ls(pattern = "total.shannon."))
-
-
-### 2.1.5 final model ----------------------------------------------------------
-
-# Using total.shannon as the final model:
+anova(m0, total.shannon, test = "LRT") # p = 1.3e-11
 
 summary(total.shannon)
-
-# Results table for stimates and standard error in the model.
-broom.mixed::tidy(
-  total.shannon, effects = "fixed") %>%  # conflict between broom and MuMIn??
-  mutate(std_est = estimate / std.error) # Standardization: β / SE(β)
-
-car::Anova(total.shannon)
-
-shannon.tot.emm <- emmeans(total.shannon, ~ treatment)
-pairs(shannon.tot.emm)
-
-#' Significant pairwise comparisons: 30 with control, seed tree with control 
-#' (both are higher). Control-clearcut is almost significant with clearcut 
-#' having higher shannon
-
-# Significance matrix (p-values in upper triangle, differences in lower):
-pwpm(shannon.tot.emm)
-
-# Effect sizes, maybe lets not go this route.
-eff_size(shannon.tot.emm)
-
-## 2.2 VEG GROUP --------------------------------------------------------------
-
-### 2.2.1 visualization  ----
-explore_variables(veg_long, "shannon", c("retention", "canopy", "AHM", "pre_shannon"))
-hist(veg_long$shannon, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
-hist(sqrt(veg_long$shannon), breaks = 20)
-qqnorm(veg_long$shannon)
-
-### 2.2.2 model and validation ----
-vegGroup.shannon <- glmmTMB(shannon ~ relevel(vegGroup, ref = "TREE") + treatment * scale(AHM) + pre_shannon + meas_seq + (1|location/replicate),
-                         data = veg_long,
-                         family = tweedie(link = "log"), # compound Poisson–gamma distribution, a case of the Tweedie 
-                         start=list(psi=qlogis(1.2 - 1)), 
-                         map = list(psi=factor(NA)),
-                         ziformula = ~ meas_seq + pre_shannon,
-                         REML = FALSE,
-                         na.action = "na.fail")
-
-sim <- simulateResiduals(vegGroup.shannon)
-plot(sim)
-check_model(sim)
-check_collinearity(vegGroup.shannon)
-
-### 2.2.3 model selection ----
-MuMIn::dredge(vegGroup.shannon) 
-
-# Drop the interaction term improves AICc by 2.51
-vegGroup.shannon.drop <- update(vegGroup.shannon, . ~ . - treatment:scale(AHM))
-
-anova(vegGroup.shannon.drop, vegGroup.shannon, test = "LRT") # p-value = 0.2073
-# AIC not much different but Chisq supports removal.
-model_performance(vegGroup.shannon.drop)
-
-MuMIn::dredge(vegGroup.shannon.drop) 
-
-plot(simulateResiduals(vegGroup.shannon.drop))
-
-### 2.2.4 final model ----
-summary(vegGroup.shannon.drop)
-car::Anova(vegGroup.shannon.drop)
-
-r2(vegGroup.shannon.drop)
+  
+### 2.1.4 total shannon analysis ----
 
 ## 2.3 TREES  ------------------------------------------------------------------
 ### 2.3.1 visualization ----
 hist(shannon$TREE, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
-hist(sqrt(shannon$TREE), breaks = 20)
+hist(sqrt(shannon$TREE), breaks = 20) # potentially even worse.
+
 plot(shannon$canopy, shannon$TREE, xlab = "Canopy", 
      ylab = "Shannon")
 qqnorm(shannon$TREE)
@@ -225,76 +155,69 @@ ggplot(data=shannon, aes(scale(AHM), TREE))+geom_point()+geom_smooth()
 
 ### 2.3.2 candidate models----
 
-tree.shannon.twee <- glmmTMB(TREE ~ scale(AHM) * treatment + preTREE + meas_seq + (1|location/replicate), 
-                        data = shannon,
-                        family = tweedie(link = "log"),
-                        start=list(psi=qlogis(1.3 - 1)), 
-                        map = list(psi=factor(NA)),
-                        ziformula = ~ treatment,
-                        na.action = "na.fail")
+m.twee <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                  data = shannon,
+                   family = tweedie(link = "log"),
+                   #start=list(psi=qlogis(1.3 - 1)), 
+                   #map = list(psi=factor(NA)),
+                    dispformula = ~ treatment,
+                   na.action = "na.fail")
 
-check_collinearity(tree.shannon.twee)
+m.twee.2 <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                    data = shannon,
+                  family = tweedie(link = "log"),
+                  ziformula = ~ 1,
+                  na.action = "na.fail")
 
-tree.shannon.skNrm <- glmmTMB(TREE ~ scale(AHM) * treatment + preTREE + meas_seq + (1|location/replicate), 
-                        data = shannon,
-                        family = skewnormal(link = "identity"), #0 inflated gamma
-                        ziformula = ~ treatment,
-                        na.action = "na.fail") 
+m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                   data = shannon,
+                              family = skewnormal(link = "identity"),
+                              ziformula = ~ 1,
+                              #dispformula = ~ treatment,
+                              na.action = "na.fail") 
 
-tree.shannon.ziGam <- glmmTMB(TREE ~ scale(AHM) * treatment + preTREE + meas_seq + (1|location/replicate), 
-                              data = shannon,
+m.ziG <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                 data = shannon,
                               family = ziGamma(link = "log"), #0 inflated gamma
-                              ziformula = ~ treatment,
+                              #ziformula = ~ treatment,
+                              ziformula = ~ 1,
                               na.action = "na.fail") 
 
 
 ### 2.3.3 validation  ----
-check_singularity(tree.shannon.ziGam)
 
-compare_performance(tree.shannon.twee, tree.shannon.ziGam, tree.shannon.skNrm) #twee is SO MUCH BETTER
+sim.twee <- simulateResiduals(m.twee)
+sim.twee.2 <- simulateResiduals(m.twee.2)
+sim.skNrm <- simulateResiduals(m.skNrm)
+sim.ziG <- simulateResiduals(m.ziG)
 
-sim.twee <- simulateResiduals(tree.shannon.twee)
-sim.ziGam <- simulateResiduals(tree.shannon.ziGam)
-sim.skNrm <- simulateResiduals(tree.shannon.skNrm)
+plot(sim.twee) # quantiles crash towards upper pred end
+plot(sim.ziG) # significant dispersion
+plot(sim.skNrm) # best quantile deviations
 
-plot(sim.twee) # best PPC and lower AIC than ziGam
-plot(sim.ziGam)
-plot(sim.skNrm) # best quantile tests
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
 
-check_model(sim.twee) # bad homoscedasticity 
-check_model(sim.ziGam) # better homoscedasticity 
-check_model(sim.skNrm) # fails the posterior check
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preTREE`) # 
 
-### 2.3.4 selection  ----
+tree.shannon <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate),
+                  data = shannon,
+                  family = tweedie(link = "log"),
+                  dispformula = ~ treatment)
 
-MuMIn::dredge(tree.shannon.twee) 
+m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate),
+              data = shannon,
+              family = tweedie(link = "log"))
 
-# Dropping meas_seq shrinks AICc by < 2, so no clear winner is present. Investigate
-# via LRT.
+anova(m0, tree.shannon, test = "LRT") # p = 3.072e-11
 
-tree.shannon.step <- update(tree.shannon.twee, . ~ . - meas_seq)
-anova(tree.shannon.step, tree.shannon.twee, test = "LRT") # p = 0.52
+summary(tree.shannon)
+# dropping NFI_id as it is redundant and has no variance.
 
-plot(simulateResiduals(tree.shannon.step))
-check_model(tree.shannon.step)
-
-### 2.3.5 final model ----
-summary(tree.shannon.twee)
-car::Anova(tree.shannon.twee)
-
-shannon.tree.emm <- emmeans(tree.shannon.twee, ~ treatment)
-pairs(shannon.tree.emm)
-
-# Significance matrix (p-values in upper triangle, differences in lower):
-pwpm(shannon.tree.emm)
-
-# Effect sizes, maybe lets not go this route.
-eff_size(shannon.tree.emm)
-
-rm(tree.shannon.skNrm, tree.shannon.twee, tree.shannon.ziGam)
-
-
-
+### 2.3.4 tree analysis ----
 
 ## 2.4 SHRUBS ------------------------------------------------------------------
 
@@ -302,69 +225,73 @@ rm(tree.shannon.skNrm, tree.shannon.twee, tree.shannon.ziGam)
 
 hist(shannon$SHRUB, breaks=20)
 hist(sqrt(shannon$SHRUB), breaks=20)
-shapiro.test((shannon$SHRUB)) # p-value = 4.945e-05
 qqnorm((shannon$SHRUB)) # sqrt and log dont help.
-
-ggplot(data = shannon %>% filter(SHRUB == 0),
-       aes(preSHRUB))+
-  geom_bar() # fewer zeros in control but generally, they're spread across treatments
+qqline(shannon$SHRUB)
 
 explore_variables(shannon, "SHRUB", c("retention", "canopy", "AHM", "preSHRUB"))
 
 ### 2.4.2 model ----
 
-shrub.shannon.ziGam <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq + (1|location/replicate), 
-                              data = shannon,
-                              family = ziGamma(link = "log"), #0 inflated gamma
-                              ziformula = ~ 1)
+m.ziG <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                                data = shannon,
+                               family = ziGamma(link = "log"), #0 inflated gamma
+                               ziformula = ~ 1)
 
-shrub.shannon.twee <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq + (1|location/replicate), 
-                             data = shannon,
-                             family = tweedie(link = "log"),
-                             #start=list(psi=qlogis(1.3 - 1)), 
-                             #map = list(psi=factor(NA)),
-                             ziformula = ~ 1,
-                             na.action = "na.fail")
-
-shrub.shannon.skNrm <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + (1|location/replicate), 
+m.twee <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
                               data = shannon,
-                              family = skewnormal(link = "identity"),
+                              family = tweedie(link = "log"),
+                              #start=list(psi=qlogis(1.3 - 1)), 
+                              #map = list(psi=factor(NA)),
                               ziformula = ~ 1,
-                              na.action = "na.fail") # not converging
+                              #dispformula = ~ preSHRUB,
+                              na.action = "na.fail")
+
+m.skNrm <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                                data = shannon,
+                               family = skewnormal(link = "identity"),
+                               ziformula = ~ 1,
+                               na.action = "na.fail") # not converging
 
 ### 2.4.3 verification----
 
-compare_performance(shrub.shannon.ziGam, shrub.shannon.twee, shrub.shannon.skNrm) #twee is SO MUCH BETTER
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
 
-sim.ziGam <- simulateResiduals(shrub.shannon.ziGam)
-sim.twee <- simulateResiduals(shrub.shannon.twee)
-sim.skNrm <- simulateResiduals(shrub.shannon.skNrm)
+plot(sim.ziG) # worse quantiles, better deviation
+plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
 
-plot(sim.ziGam) 
-plot(sim.twee)
-plot(sim.skNrm) # winner
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
+plotResiduals(sim.twee, rank = TRUE)
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preSHRUB`)
 
-check_model(sim.ziGam)
-check_model(sim.twee) # winner
-check_model(sim.skNrm) # as good, but low r2.
+shrub.shannon <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = tweedie(link = "log"),
+                  ziformula = ~ 1,
+                  na.action = "na.fail")
 
-MuMIn::dredge(shrub.shannon.twee) # nothing indicative to drop.
+m0 <- glmmTMB(SHRUB ~ 1 + (1|location/replicate/NFI_id),
+              family = tweedie(link = "log"),
+              data = shannon)
 
-### 2.4.4 final model ----
+anova(m0, shrub.shannon) # p = 2.618e-13 ***
 
-summary(shrub.shannon.twee)
+summary(shrub.shannon)
 
-shannon.shrub.emm <- emmeans(shrub.shannon.twee, ~ treatment)
-pairs(shannon.shrub.emm)
-
+### 2.4.4 shrub analysis ----
 
 ## 2.5 HERBS -------------------------------------------------------------------
 
 ### 2.5.1 visualization ----
 hist(shannon$HERB, breaks=20)
-hist(sqrt(shannon$HERB), breaks=20)
 shapiro.test((shannon$HERB)) # p-value = 4.945e-05
-qqnorm((shannon$HERB)) # sqrt and log dont help.
+qqnorm(shannon$HERB) # sqrt and log dont help.
+qqline(shannon$HERB)
+range(shannon$HERB)
 
 ggplot(data = shannon %>% filter(HERB == 0),
        aes(treatment, HERB))+
@@ -373,73 +300,58 @@ ggplot(data = shannon %>% filter(HERB == 0),
 explore_variables(shannon, "HERB", c("retention", "canopy", "AHM", "preHERB"))
 
 ### 2.5.2 model ----
-herb.shannon.ziGam <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate), 
+m.ziG <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
                               data = shannon,
                               family = ziGamma(link = "log"), #0 inflated gamma
-                              ziformula = ~ treatment)
+                              ziformula = ~ 1)
 
-herb.shannon.twee <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate), 
-                             data = shannon,
+m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                              data = shannon,
                              family = tweedie(link = "log"),
-                             #start=list(psi=qlogis(1.3 - 1)), 
-                             #map = list(psi=factor(NA)),
-                             ziformula = ~ 1,
                              na.action = "na.fail")
 
-herb.shannon.skNrm <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate), 
-                              data = shannon,
-                              family = skewnormal(link = "identity"),
-                              #ziformula = ~ 1,
-                              na.action = "na.fail")
+### 2.5.3 validation -----
 
-### 2.5.3 verification----
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
 
-compare_performance(herb.shannon.ziGam, herb.shannon.twee, herb.shannon.skNrm) #twee is SO MUCH BETTER
+plot(sim.ziG) # worse quantiles, better deviation
+plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
 
-sim.ziGam <- simulateResiduals(herb.shannon.ziGam)
-sim.twee <- simulateResiduals(herb.shannon.twee)
-sim.skNrm <- simulateResiduals(herb.shannon.skNrm)
+# twee is good enough and the residuals in any one category are not particularly bad. Dispesion modelling does not improve the fit.
 
-plot(sim.ziGam) 
-plot(sim.twee)
-plot(sim.skNrm) # winner
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
+plotResiduals(sim.twee, rank = TRUE)
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preHERB`)
 
-check_model(sim.twee)
-check_model(sim.skNrm) # winner
+herb.shannon <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate),
+                         data = shannon,
+                         family = tweedie(link = "log"),
+                         na.action = "na.fail")
 
-MuMIn::dredge(herb.shannon.skNrm) # ΔAICc = 5.3 for dropping interaction term
+m0 <- glmmTMB(HERB ~ 1 + (1|location/replicate/NFI_id),
+              family = tweedie(link = "log"),
+              data = shannon)
 
-herb.shannon.step <- update(herb.shannon.skNrm,
-                            . ~ . - scale(AHM):treatment)
+anova(m0, herb.shannon) # p = 9.806e-11 ***
 
-MuMIn::dredge(herb.shannon.step) # next candidate to drop would be treatment - will not.
+summary(herb.shannon) # need to drop NFI_id random effect, location on it's own still captures virtually 0 variation.
 
-sim <- simulateResiduals(herb.shannon.step)
-plot(sim)
-
-anova(herb.shannon.step, herb.shannon.skNrm, test = "LRT") # p-value = 0.4
-
-
-### 2.5.4 final model ----
-
-summary(herb.shannon.step)
-car::Anova(herb.shannon.skNrm)
-
-shannon.herb.emm <- emmeans(herb.shannon.skNrm, ~ treatment)
-pairs(shannon.herb.emm)
-
-
-
-### 2.5.5 herb model over time ------
-
+### 2.5.4 herb analysis ----
 
 
 ## 2.6 BRYOIDS -----------------------------------------------------------------
 
 ### 2.6.1 visualization ----
 
-hist(scale(shannon$preBRYOID), breaks=20) # a ton of zeros
-qqnorm(sqrt(shannon$BRYOID))
+hist(shannon$BRYOID, breaks=20) # a ton of zeros
+qqnorm((shannon$BRYOID))
+qqline(shannon$BRYOID)
+
 explore_variables(shannon, "BRYOID", c("retention", "canopy", "AHM", "preBRYOID"))
 
 
@@ -447,58 +359,42 @@ explore_variables(shannon, "BRYOID", c("retention", "canopy", "AHM", "preBRYOID"
 
 # ziGam is probably best but not a good fit, twee was tried but is garbage.
 
-bryoid.shannon.ziGam <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate), 
+m.ziG <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
                                 data = shannon,
                                 family = ziGamma(link = "log"), #0 inflated gamma
                                 ziformula = ~ 1,
                                 na.action = "na.fail")  #tons of NA values
-bryoid.shannon.twee <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate), 
-                                data = shannon,
-                                family = tweedie(link = "log"), #0 inflated gamma
-                                ziformula = ~ 1,
-                                na.action = "na.fail")  #tons of NA values
-bryoid.shannon.skNrm <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate), 
-                                data = shannon,
+m.twee <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                              data = shannon,
+                               family = tweedie(link = "log"), #0 inflated gamma
+                               ziformula = ~ 1,
+                               na.action = "na.fail")  #tons of NA values
+m.skNrm <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                   data = shannon,
                                 family = skewnormal(link = "identity"),
                                 ziformula = ~ 1, # BETTER WITHOUT ZERO INFLATION
                                 na.action = "na.fail")
 
 ### 2.6.3 verification ----
 
-sim.ziGam <- simulateResiduals(bryoid.shannon.ziGam)
-sim.skNrm <- simulateResiduals(bryoid.shannon.skNrm)
-sim.twee <- simulateResiduals(bryoid.shannon.twee)
+sim.ziG <- simulateResiduals(m.ziG)
+sim.skNrm <- simulateResiduals(m.skNrm)
+sim.twee <- simulateResiduals(m.twee)
 
-plot(sim.ziGam) #THAT'S A DUB (with ziFormula ~ treatment)
-plot(sim.skNrm) # Even better!
+plot(sim.ziG) 
+plot(sim.skNrm) # best residual versus predicted.
 plot(sim.twee)
 
-check_model(sim.ziGam)
-check_model(sim.skNrm) 
+bryoid.shannon <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                          data = shannon,
+                          family = skewnormal(link = "identity"),
+                          ziformula = ~ 1) # NFI_id is capturing a liminal amount of variance
 
-check_singularity(bryoid.shannon.ziGam) # ziGam is singular
+m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
+              family = skewnormal(link = "identity"),
+              data = shannon)
 
-compare_performance(bryoid.shannon.ziGam, bryoid.shannon.skNrm) # skNrm has lower AIC
-
-### 2.6.4 selection ----
-
-MuMIn::dredge(bryoid.shannon.skNrm) # Droping the interaction improves AIC by 6.4
-
-bryoid.shannon.step <- update(bryoid.shannon.skNrm, . ~ . - treatment:scale(AHM))
-
-MuMIn::dredge(bryoid.shannon.step) # meas_seq should be kept.
-
-### 2.6.5 final model ----
-summary(bryoid.shannon.step)
-
-car::Anova(bryoid.shannon.step)
-
-shannon.bryoid.emm <- emmeans(bryoid.shannon.step, ~ treatment)
-pairs(shannon.bryoid.emm)
-
-#' Every level is significantly higher than the clearcut. Most levels are 
-#' different between each other as well.
-
+anova(m0, bryoid.shannon) # p = 9.938e-07 ***
 
 
 
@@ -516,7 +412,7 @@ pairs(shannon.bryoid.emm)
 
 boxplot(richness$TOTAL) # no outliers
 hist(richness$TOTAL, breaks=30) # fairly normal
-shapiro.test(richness$TOTAL) # p-value = 0.4389
+shapiro.test(richness$TOTAL) # p-value = 0.4552
 qqnorm(richness$TOTAL)
 qqline(richness$TOTAL) # small left skew apparent on qqplot; treat as gaussian
 
@@ -533,65 +429,41 @@ ggplot(aes(x = canopy,
   geom_smooth(method = "lm",
               se = FALSE) # meas_seq has different slopes and intercepts.
 
-#### 3.1.1.1 Colinearity check ----
-
-car::vif(lm(TOTAL ~ scale(AHM) * treatment + preTOTAL, data = richness)) 
-
-# nothing >= 5, but scale(AHM):treatment has a high GVIF with scale(AHM), 
-# indicating that this may be a problem.
-
 ### 3.1.2 validation ----
 
 # total model, normal distribution
 
-total.richness <- glmmTMB(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = gaussian(),
-                         REML = FALSE,
-                         na.action = "na.fail")
+m.Gaus <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                          data = richness,
+                          family = gaussian(),
+                          REML = FALSE,
+                          na.action = "na.fail")
 
-total.richness.lmer <- lme4::lmer(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
+total.richness.lmer <- lme4::lmer(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
                                   data = richness)
 
-# check_model
-sim <- simulateResiduals(total.richness)
-plot(sim)
-check_model(sim)
 
-# linear residuals examination:
-hist(resid(total.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
+sim.Gaus <- simulateResiduals(m.Gaus)
 
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
+plot(sim.Gaus) # good to go
 
-qqnorm(resid(total.richness))
-qqline(resid(total.richness), col = "red")
-shapiro.test(resid(total.richness)) # p-value = 0.05807
+total.richness <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                  data = richness,
+                  family = gaussian())
 
-### 3.1.3 model selection -----
-# Models appear heteroscedastic. total.richness has by far the lowest AIC. 
+m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
+              data = richness)
 
-MuMIn::dredge(total.richness) # nothing to eliminate, ditching interaction term doesn't lower AICc
+anova(m0, total.richness, test = "LRT") # p < 2e-16
 
-
-### 3.1.4 final model ----
-
-summary(total.richness)
-
-car::Anova(total.richness)
-
-pairs(emmeans(total.richness, ~ treatment))
-
-#' Only the clearcut-30 ret are significantly different, with 30 ret having the 
-#' highest richness. 60ret is very close to being significant.
-
+### 3.1.3 ------
 
 ##3.2  TREE  -------------------------------------------------------------------
 
 ### 3.2.1 visualization ----
 
 boxplot(richness$TREE)
+range(richness$TREE) # [0,8]
 hist(richness$TREE, breaks=30) 
 qqnorm(richness$TREE)
 qqline(richness$TREE)
@@ -610,34 +482,41 @@ ggplot(aes(x = canopy,
 
 ### 3.2.2 validation ----
 
-tree.richness <- glmmTMB(TREE ~ scale(AHM) * treatment + meas_seq + preTREE + (1|location/replicate),
-                          data = richness,
-                          family = compois(link = "log"), # compois best
-                          REML = FALSE,
-                          na.action = "na.fail")
+m.coPo <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                  data = richness,
+                         family = compois(link = "log"), # compois best
+                         REML = FALSE,
+                         na.action = "na.fail")
 
-sim <- simulateResiduals(tree.richness)
-plot(sim)
-check_model(sim)
+m.pois <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                  data = richness,
+                  family = poisson(link = "log"), 
+                  REML = FALSE,
+                  na.action = "na.fail")
+
+m.nbi <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                 data = richness,
+                 family = nbinom2(link = "log"), # compois best
+                 REML = FALSE,
+                 na.action = "na.fail") # tried nbinom 1, 2, 12; none converge
+
+sim.coPo <- simulateResiduals(m.coPo) #coPo much better
+sim.pois <- simulateResiduals(m.pois)
+
+plot(sim.coPo)
+
 
 # linear residuals examination:
-hist(resid(tree.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
-plotResiduals(sim, form = richness$preTREE)
+hist(resid(m.coPo), breaks = 30, main = "Residual Distribution", col = "lightblue")
+plotResiduals(sim.coPo, form = m.coPo$frame$preTREE)
 
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
+testCategorical(sim.coPo, catPred = m.coPo$frame$year)
+testDispersion(sim.coPo)
+testOutliers(sim.coPo)
 
-### 3.2.3 model selection  -----
-
-MuMIn::dredge(tree.richness) # strong case to drop interaction
-
-tree.richness.step <- update(tree.richness, 
-                             . ~ . - scale(AHM):treatment)
-
-anova(tree.richness.step, tree.richness, test = "LRT") # p = 0.89
-
-summary(tree.richness.step)
+tree.richness <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                         data = richness,
+                         family = compois(link = "log"))
 
 ### 3.2.4 final model----
 summary(tree.richness)
@@ -672,46 +551,49 @@ ggplot(aes(x = canopy,
 
 ### 3.3.2 validation ----
 
-shrub.richness <- glmmTMB(SHRUB ~ scale(AHM) * treatment + preSHRUB + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = compois(link = "log"),
-                         REML = FALSE,
-                         na.action = "na.fail")
+m.coPo <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                          data = richness,
+                          family = compois(link = "log"),
+                          REML = FALSE,
+                          na.action = "na.fail")
 
-# check_model
-sim <- simulateResiduals(shrub.richness)
-plot(sim)
-check_model(sim)
-diagnose(bryoid.shannon.step)
+m.pois <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                  data = richness,
+                  family = poisson(link = "log"), 
+                  REML = FALSE,
+                  na.action = "na.fail")
+
+m.nbi <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                 data = richness,
+                 family = nbinom12(link = "log"),
+                 ziformula = ~ 1,
+                 REML = FALSE,
+                 na.action = "na.fail") # tried nbinom 1, 2, 12; none converge
+
+sim.coPo <- simulateResiduals(m.coPo) #coPo much better
+sim.pois <- simulateResiduals(m.pois)
+
+plot(sim.coPo)
+plot(sim.pois)
 
 # linear residuals examination:
+hist(resid(m.coPo), breaks = 30, main = "Residual Distribution", col = "lightblue")
+plotResiduals(sim.coPo, form = m.coPo$frame$preSHRUB) # not many levels of preSHRUB
 
-hist(resid(shrub.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
-plotResiduals(sim, form = richness$preSHRUB)
+testDispersion(sim.coPo)
+testOutliers(sim.coPo)
+testCategorical(sim.coPo, catPred = m.coPo$frame$treatment)
 
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
+qqnorm(resid(m.coPo))
+qqline(resid(m.coPo), col = "red")
+shapiro.test(resid(m.coPo)) # p-value = 0.7494
 
-qqnorm(resid(shrub.richness))
-qqline(resid(shrub.richness), col = "red")
-shapiro.test(resid(shrub.richness)) # p-value = 0.2181
+# final model
+shrub.richness <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                           data = richness,
+                           family = compois(link = "log"))
 
-### 3.3.3 selection -----
-
-MuMIn::dredge(shrub.richness) # best model actually keeps everything.
-
-### 3.3.4 final model----
-
-summary(shrub.richness)
-
-car::Anova(shrub.richness)
-
-richness.tot.emm <- emmeans(shrub.richness, ~ treatment)
-pairs(richness.tot.emm)
-
-pwpm(richness.tot.emm)
-
+### 3.3.3
 
 
 ## 3.4 HERB  ------------------------------------------------------------------
@@ -719,9 +601,12 @@ pwpm(richness.tot.emm)
 ### 3.4.1 visualization ----
 
 boxplot(richness$HERB)
-hist(richness$HERB, breaks=30) # maybe a bit zero inflated?
+hist(richness$HERB, breaks=30) # maybe a bit zero inflated, but otherwise kinda normal
+shapiro.test(richness$HERB) # p = 0.01
 qqnorm(richness$HERB)
 qqline(richness$HERB) 
+
+range(richness$HERB) # [0,35]
 
 explore_variables(richness, "HERB", c("AHM","canopy", "retention", "preHERB"))
 
@@ -736,75 +621,57 @@ ggplot(aes(x = canopy,
 
 ### 3.4.2 validation ----
 
-herb.richness.p <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                          data = richness,
-                          family = poisson(link = "log"),
-                          REML = FALSE,
-                          na.action = "na.fail")
-herb.richness.g <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = genpois(link = "log"),
-                         REML = TRUE,
-                         na.action = "na.fail")
-herb.richness.c <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = compois(link = "log"),
-                         REML = FALSE,
-                         na.action = "na.fail")
-herb.richness.n1 <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = nbinom1(link = "log"),
-                         REML = FALSE,
-                         na.action = "na.fail")
-herb.richness.n2 <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                         data = richness,
-                         family = nbinom2(link = "log"),
-                         REML = FALSE,
-                         na.action = "na.fail")
-herb.richness.n12 <- glmmTMB(HERB ~ scale(AHM) * treatment + preHERB + meas_seq + (1|location/replicate),
-                            data = richness,
-                            family = nbinom12(link = "log"),
+m.pois <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                  data = richness,
+                           family = poisson(link = "log"),
+                           REML = FALSE,
+                           na.action = "na.fail")
+m.gP <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                data = richness,
+                           family = genpois(link = "log"),
+                           REML = FALSE,
+                           na.action = "na.fail")
+m.cP <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                data = richness,
+                           family = compois(link = "log"),
+                           REML = FALSE,
+                           na.action = "na.fail")
+m.n1 <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                data = richness,
+                            family = nbinom1(link = "log"),
                             REML = FALSE,
                             na.action = "na.fail")
 
-# check_model
-sim <- simulateResiduals(herb.richness.n12)
-plot(sim) # n2 and g
-check_model(sim) # n2 is winner
-compare_performance(herb.richness.p, herb.richness.g, herb.richness.c, herb.richness.n1, herb.richness.n2, herb.richness.n12) # n2 minimize AIC, max r2
 
-# linear residuals examination:
+sim.pois <- simulateResiduals(m.pois) # better fit
+sim.gP <- simulateResiduals(m.gP)
+sim.cP <- simulateResiduals(m.cP)
+sim.n1 <- simulateResiduals(m.n1)
 
-hist(resid(herb.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
-plotResiduals(sim, form = richness$preHERB)
+plot(sim.pois)
+plot(sim.gP)
+plot(sim.cP)
+plot(sim.n1)
 
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
+hist(resid(m.pois), breaks = 30, main = "Residual Distribution", col = "lightblue")
+plotResiduals(sim.pois, form = m.coPo$frame$`scale(AHM)`)
 
-qqnorm(resid(herb.richness))
-qqline(resid(herb.richness), col = "red")
-shapiro.test(resid(herb.richness))
+testDispersion(sim.pois)
+testOutliers(sim.pois)
+testCategorical(sim.pois, catPred = m.pois$frame$treatment)
+# acceptable dharma diagnostics
 
-### 3.4.3 selection -----
+### 3.4.3 final model----
 
-MuMIn::dredge(herb.richness.n2) # dropping interaction improves AICc 1.7
-herb.richness.step <- update(herb.richness.n2,
-                             . ~ . - scale(AHM):treatment)
+herb.richness <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                  data = richness,
+                  family = poisson(link = "log"))
 
-anova(herb.richness.n2, herb.richness.step, test = "LRT") # 0.111
+summary(herb.richness)
 
-compare_performance(herb.richness.n2, herb.richness.step) # small decrease in IC for step.
+car::Anova(herb.richness)
 
-
-
-### 3.4.4 final model----
-
-summary(herb.richness.step)
-
-car::Anova(herb.richness.step)
-
-pairs(emmeans(herb.richness.step, ~ treatment))
+#pairs(emmeans(herb.richness.step, ~ treatment))
 
 #' Most are significant because the control has incredibly low richness, 
 #' significantly different from all other levels.
@@ -832,158 +699,507 @@ ggplot(aes(x = canopy,
 
 ### 3.5.2 validation ----
 
-bryoid.richness.p <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
-                           data = richness,
-                           family = poisson(link = "log"),
-                           ziformula = ~ 1,
-                           REML = FALSE,
-                           na.action = "na.fail")
-bryoid.richness.g <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
-                           data = richness,
-                           family = genpois(link = "log"),
-                           ziformula = ~ 1,
-                           dispformula = ~ preBRYOID,
-                           REML = TRUE,
-                           na.action = "na.fail")
-bryoid.richness.tg <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
-                           data = richness,
-                           family = truncated_genpois(link = "log"),
-                           ziformula = ~ 1,
-                           REML = FALSE,
-                           na.action = "na.fail")
-bryoid.richness.n1 <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
-                            data = richness,
-                            family = nbinom1(link = "log"),
-                            ziformula = ~ 1,
-                            REML = FALSE,
-                            na.action = "na.fail")
-bryoid.richness.n2 <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
-                            data = richness,
-                            family = nbinom2(link = "log"),
-                            ziformula = ~ 1,
-                            REML = FALSE,
-                            na.action = "na.fail")
-bryoid.richness.tn1 <- glmmTMB(BRYOID ~ scale(AHM) * treatment + preBRYOID + meas_seq + (1|location/replicate),
+m.pois <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
                              data = richness,
-                             family = truncated_nbinom1(link = "log"),
-                             ziformula = ~ 1,
+                             family = poisson(link = "log"),
+                             #ziformula = ~ 1,
                              REML = FALSE,
                              na.action = "na.fail")
+m.gP <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                             data = richness,
+                             family = genpois(link = "log"),
+                             #ziformula = ~ 1,
+                             #dispformula = ~ preBRYOID,
+                             REML = FALSE,
+                             na.action = "na.fail")
+m.cP <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                data = richness,
+                family = compois(link = "log"),
+                REML = FALSE,
+                na.action = "na.fail")
+m.n1 <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                              data = richness,
+                              family = nbinom1(link = "log"),
+                              #ziformula = ~ 1,
+                              REML = FALSE,
+                              na.action = "na.fail")
+m.n2 <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                              data = richness,
+                              family = nbinom2(link = "log"),
+                              #ziformula = ~ 1,
+                              REML = FALSE,
+                              na.action = "na.fail")
 
-plot(fitted(bryoid.richness.tn1), residuals(bryoid.richness.tn1, type="pearson"))
+sim.pois <- simulateResiduals(m.pois) # better fit
+sim.gP <- simulateResiduals(m.gP)
+sim.cP <- simulateResiduals(m.cP)
+sim.n1 <- simulateResiduals(m.n1)
+sim.n2 <- simulateResiduals(m.n2)
 
-# check_model
-sim <- simulateResiduals(bryoid.richness.n2) # g, n1 DOPE
-plot(sim) 
-check_model(sim) # all kinda divergent
-compare_performance(bryoid.richness.p, bryoid.richness.g, bryoid.richness.tg, bryoid.richness.n1, bryoid.richness.n2, bryoid.richness.tn1) # n2 minimize AIC, max r2
+
+plot(sim.pois)
+plot(sim.gP) # great
+plot(sim.cP) # great
+plot(sim.n1) # great, selecting because it's common
+plot(sim.n2) # fails KS
+
+AIC(m.pois, m.gP, m.cP, m.n1) # pois has a much worse AIC
 
 # linear residuals examination:
 
-hist(resid(bryoid.richness.n1), breaks = 30, main = "Residual Distribution", col = "lightblue")
-plotResiduals(sim, form = richness$preBRYOID)
+hist(resid(m.n1), breaks = 30, main = "Residual Distribution", col = "lightblue")
+plotResiduals(sim.n1, form = m.n1$frame$preBRYOID)
 
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
-
-qqnorm(resid(bryoid.richness.n1))
-qqline(resid(bryoid.richness.n1), col = "red")
-shapiro.test(resid(bryoid.richness.n1))
-
-### 3.5.3 selection -----
-
-MuMIn::dredge(bryoid.richness.n1) # dropping interaction improves AICc 5.5
-bryoid.richness.step <- update(bryoid.richness.n1,
-                             . ~ . - scale(AHM):treatment)
-
-anova(bryoid.richness.n1, bryoid.richness.step, test = "LRT") # p = 0.4363
-
-compare_performance(bryoid.richness.n1, bryoid.richness.step) # small decrease in IC for step.
+testCategorical(sim.n1, catPred = m.n1$frame$treatment)
+testDispersion(sim.n1)
+testOutliers(sim.n1)
 
 
-### 3.5.4 final model----
+### 3.5.3 final model----
 
-summary(bryoid.richness.step)
+bryoid.richness <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+           data = richness,
+           family = nbinom1(link = "log"))
 
-car::Anova(bryoid.richness.step)
+summary(bryoid.richness)
 
-richness.tot.emm <- emmeans(bryoid.richness.step, ~ treatment)
-pairs(richness.tot.emm)
+car::Anova(bryoid.richness)
 
-pwpm(richness.tot.emm)
+emmeans(bryoid.richness, ~ treatment)
+pairs()
+pwpm()
+
+#  ——————————————---------------------------------------------------------------
+# 4. Percent Cover models  -----------------------------------------------------------
+
+## 4.1 TOTAL  ------------------------------------------------------------------
+
+### 4.1.1 visualization ----
+boxplot(pctCov$TOTAL)
+
+hist(pctCov$TOTAL, breaks=30) # right skewed
+range(pctCov$TOTAL) # 0, 229
+
+ggplot(pctCov, aes(x = TOTAL)) + 
+  geom_density() + 
+  theme_classic()
+
+qqnorm(pctCov$TOTAL)
+qqline(pctCov$TOTAL) # heavy left tail  
+
+explore_variables(pctCov, "TOTAL", c("AHM", "retention", "preTOTAL", "BRYOID", "HERB", "SHRUB", "TREE", "GERMINANT"))
+
+### 4.1.2 candidate models -----------------------------------------------------
+
+m.ziG <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 REML = FALSE)
+
+m.logN <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = lognormal(link = "log"),
+                  ziformula = ~ 1,
+                  REML = FALSE)
+
+m.twee <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"),
+                  ziformula = ~ 1,
+                  REML = FALSE) # non-convergence
 
 
-## 3.6 VEG GROUP --------------------------------------------------------------
+### 4.1.3 validation ----
+# m.Gaus, m.logN, m.ziG, m.twee
 
-### 3.6.1 visualization  ----
-explore_variables(veg_long, "richness", c("retention", "canopy", "AHM", "pre_richness"))
-hist(veg_long$richness, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
-hist(sqrt(veg_long$richness), breaks = 20)
-qqnorm(veg_long$richness)
-shapiro.test(sqrt(veg_long$richness)) # p-value = 0.4389
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee) #nope
+sim.logN <- simulateResiduals(m.logN) 
+# all fail the quantile deviations and combined adjusted quantile test.
 
-### 3.6.2 model and validation ----
-vegGroup.richness <- glmmTMB(richness ~ relevel(vegGroup, ref = "TREE") + treatment * scale(AHM) + pre_richness + meas_seq + (1|location/replicate),
-                            data = veg_long,
-                            family = compois(link = "log"),
-                            ziformula = ~ 1,
-                            REML = FALSE,
-                            na.action = "na.fail")
+plot(sim.ziG) # much worse
+plot(sim.logN) # looks amazing
+plot(m.twee) # no go. 
 
-vegGroup.richness.2 <- glmmTMB(richness ~ relevel(vegGroup, ref = "TREE") + treatment * scale(AHM) + pre_richness + meas_seq + (1|location/replicate),
-                               data = veg_long,
-                               family = nbinom1(link = "log"), #gen, n1,
-                               ziformula = ~ 1,
-                               dispformula = ~ 1,
-                               REML = FALSE,
-                               na.action = "na.fail")
+testCategorical(sim.logN, catPred = m.logN$frame$treatment) # categoricals are good
+tapply(residuals(sim.Gaus, type = "response"), m.Gaus$frame$treatment, sd) #heteroskedasticity is fairly large.
+
+testDispersion(sim.Gaus) # Gaus good
+testOutliers(sim.Gaus) # Gaus good
+performance::check_singularity(m.Gaus) # No singularity fit
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # logN fails
+
+total.pctCov <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + preTOTAL + (1|location/replicate/NFI_id),
+                         data = pctCov,
+                         family = gaussian()) 
+
+m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
+              data = pctCov,
+              family = gaussian()) 
+
+anova(m0, total.pctCov, test = "LRT") # p = 1.3e-11
+
+summary(total.pctCov)
+
+### 4.1.4 total pctCov analysis ----
+
+## 4.3 TREES  ------------------------------------------------------------------
+### 4.3.1 visualization ----
+hist(pctCov$TREE, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
+hist(sqrt(pctCov$TREE), breaks = 20) # potentially even worse.
+
+plot(pctCov$canopy, pctCov$TREE, xlab = "Canopy", 
+     ylab = "Percent Cover")
+qqnorm(pctCov$TREE)
+
+explore_variables(pctCov, "TREE", c("retention", "canopy", "AHM", "preTREE"))
+
+ggplot(data=pctCov, aes(scale(AHM), TREE))+geom_point()+geom_smooth()
 
 
-sim <- simulateResiduals(vegGroup.richness.3)
-plot(sim)
-check_model(sim)
-check_collinearity(vegGroup.richness)
+### 4.3.2 candidate models----
 
-compare_performance(vegGroup.richness, vegGroup.richness.2, vegGroup.richness.3) # nbinom1 is the winner. WAY higher R2, better AIC
+m.twee <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"),
+                  #start=list(psi=qlogis(1.3 - 1)), 
+                  #map = list(psi=factor(NA)),
+                  dispformula = ~ treatment,
+                  na.action = "na.fail")
 
-hist(resid(vegGroup.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
+m.twee.2 <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                    data = pctCov,
+                    family = tweedie(link = "log"),
+                    ziformula = ~ 1,
+                    na.action = "na.fail")
 
-testCategorical(sim, catPred = veg_long$treatment)
-testDispersion(sim)
-testOutliers(sim)
+m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                   data = pctCov,
+                   family = skewnormal(link = "identity"),
+                   ziformula = ~ 1,
+                   #dispformula = ~ treatment,
+                   na.action = "na.fail") 
 
-qqnorm(resid(vegGroup.richness.2))
-qqline(resid(vegGroup.richness.2), col = "red")
+m.ziG <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link = "log"), #0 inflated gamma
+                 #ziformula = ~ treatment,
+                 ziformula = ~ 1,
+                 na.action = "na.fail") 
 
-### 2.2.3 model selection ----
-MuMIn::dredge(vegGroup.richness.2)
 
-# Drop the interaction term improves AICc by 3 <-!!! except that the model doesn't converge without the interaction.
-vegGroup.richness.drop <- update(vegGroup.richness.2, . ~ . - treatment:scale(AHM))
+### 4.3.3 validation  ----
 
+sim.twee <- simulateResiduals(m.twee)
+sim.twee.2 <- simulateResiduals(m.twee.2)
+sim.skNrm <- simulateResiduals(m.skNrm)
+sim.ziG <- simulateResiduals(m.ziG)
+
+plot(sim.twee) # quantiles crash towards upper pred end
+plot(sim.ziG) # significant dispersion
+plot(sim.skNrm) # best quantile deviations
+
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
+
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preTREE`) # 
+
+tree.pctCov <- glmmTMB(TREE ~ year * treatment * scale(AHM) + preTREE + (1|location/replicate),
+                        data = pctCov,
+                        family = tweedie(link = "log"),
+                        dispformula = ~ treatment)
+
+m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate),
+              data = pctCov,
+              family = tweedie(link = "log"))
+
+anova(m0, tree.pctCov, test = "LRT") # p = 3.072e-11
+
+summary(tree.pctCov)
+# dropping NFI_id as it is redundant and has no variance.
+
+### 4.3.4 tree analysis ----
+
+## 4.4 SHRUBS ------------------------------------------------------------------
+
+### 4.4.1 visualization ----
+
+hist(pctCov$SHRUB, breaks=20)
+hist(sqrt(pctCov$SHRUB), breaks=20)
+qqnorm((pctCov$SHRUB)) # sqrt and log dont help.
+qqline(pctCov$SHRUB)
+
+explore_variables(pctCov, "SHRUB", c("retention", "canopy", "AHM", "preSHRUB"))
+
+### 4.4.2 model ----
+
+m.ziG <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link = "log"), #0 inflated gamma
+                 ziformula = ~ 1)
+
+m.twee <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"),
+                  #start=list(psi=qlogis(1.3 - 1)), 
+                  #map = list(psi=factor(NA)),
+                  ziformula = ~ 1,
+                  #dispformula = ~ preSHRUB,
+                  na.action = "na.fail")
+
+m.skNrm <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                   data = pctCov,
+                   family = skewnormal(link = "identity"),
+                   ziformula = ~ 1,
+                   na.action = "na.fail") # not converging
+
+### 4.4.3 verification----
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
+
+plot(sim.ziG) # worse quantiles, better deviation
+plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
+
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
+plotResiduals(sim.twee, rank = TRUE)
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preSHRUB`)
+
+shrub.pctCov <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + preSHRUB + (1|location/replicate/NFI_id),
+                         data = pctCov,
+                         family = tweedie(link = "log"),
+                         ziformula = ~ 1,
+                         na.action = "na.fail")
+
+m0 <- glmmTMB(SHRUB ~ 1 + (1|location/replicate/NFI_id),
+              family = tweedie(link = "log"),
+              data = pctCov)
+
+anova(m0, shrub.pctCov) # p = 2.618e-13 ***
+
+summary(shrub.pctCov)
+
+### 4.4.4 shrub analysis ----
+
+## 4.5 HERBS -------------------------------------------------------------------
+
+### 4.5.1 visualization ----
+hist(pctCov$HERB, breaks=20)
+shapiro.test((pctCov$HERB)) # p-value = 4.945e-05
+qqnorm(pctCov$HERB) # sqrt and log dont help.
+qqline(pctCov$HERB)
+range(pctCov$HERB)
+
+ggplot(data = pctCov %>% filter(HERB == 0),
+       aes(treatment, HERB))+
+  geom_bar() # most zeros occur in retention[0:0.3]
+
+explore_variables(pctCov, "HERB", c("retention", "canopy", "AHM", "preHERB"))
+
+### 4.5.2 model ----
+m.ziG <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link = "log"), #0 inflated gamma
+                 ziformula = ~ 1)
+
+m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"),
+                  na.action = "na.fail")
+
+### 4.5.3 validation -----
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
+
+plot(sim.ziG) # worse quantiles, better deviation
+plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
+
+# twee is good enough and the residuals in any one category are not particularly bad. Dispesion modelling does not improve the fit.
+
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
+testCategorical(sim.twee, catPred = m.twee$frame$year)
+testDispersion(sim.twee) # skNrm passes
+testOutliers(sim.twee)  # Gam good
+plotResiduals(sim.twee, rank = TRUE)
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`preHERB`)
+
+herb.pctCov <- glmmTMB(HERB ~ year * treatment * scale(AHM) + preHERB + (1|location/replicate),
+                        data = pctCov,
+                        family = tweedie(link = "log"),
+                        na.action = "na.fail")
+
+m0 <- glmmTMB(HERB ~ 1 + (1|location/replicate/NFI_id),
+              family = tweedie(link = "log"),
+              data = pctCov)
+
+anova(m0, herb.pctCov) # p = 9.806e-11 ***
+
+summary(herb.pctCov) # need to drop NFI_id random effect, location on it's own still captures virtually 0 variation.
+
+### 4.5.4 herb analysis ----
+
+
+## 4.6 BRYOIDS -----------------------------------------------------------------
+
+### 4.6.1 visualization ----
+
+hist(pctCov$BRYOID, breaks=20) # a ton of zeros
+qqnorm((pctCov$BRYOID))
+qqline(pctCov$BRYOID)
+
+explore_variables(pctCov, "BRYOID", c("retention", "canopy", "AHM", "preBRYOID"))
+
+
+### 4.6.2 model ----
+
+# ziGam is probably best but not a good fit, twee was tried but is garbage.
+
+m.ziG <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link = "log"), #0 inflated gamma
+                 ziformula = ~ 1,
+                 na.action = "na.fail")  #tons of NA values
+m.twee <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"), #0 inflated gamma
+                  ziformula = ~ 1,
+                  na.action = "na.fail")  #tons of NA values
+m.skNrm <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                   data = pctCov,
+                   family = skewnormal(link = "identity"),
+                   ziformula = ~ 1, # BETTER WITHOUT ZERO INFLATION
+                   na.action = "na.fail")
+
+### 4.6.3 verification ----
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.skNrm <- simulateResiduals(m.skNrm)
+sim.twee <- simulateResiduals(m.twee)
+
+plot(sim.ziG) 
+plot(sim.skNrm) # best residual versus predicted.
+plot(sim.twee)
+
+bryoid.pctCov <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + preBRYOID + (1|location/replicate/NFI_id),
+                          data = pctCov,
+                          family = skewnormal(link = "identity"),
+                          ziformula = ~ 1) # NFI_id is capturing a liminal amount of variance
+
+m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
+              family = skewnormal(link = "identity"),
+              data = pctCov)
+
+anova(m0, bryoid.pctCov) # p = 9.938e-07 ***
 
 
 
 #  ——————————————---------------------------------------------------------------
+# 5. Veg data tables  -----------------------------------------------------------
 
-# 4. Interaction exploration ---------------------------------------------------
+# These tables are built from intermediate data frames that are normally deleted
+# in the course of setting up the analysis; group_cals and total_cals can be 
+# found in vegData.R
 
-## 4.1 Total ----
+# sub richness for shannon, total_cals for group_calcs.
+library(gt)
+library(gtsummary)
 
-## 4.2 Trees ----
+group_veg_table <- function(response = c("shannon", "richness", "total_pct")){
+  group_calcs |>
+    
+    # Manually add the full-zero plot (NFI 2502002)
+    add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, 
+            NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
+            total_pct = 0, richness = 0, shannon = 0) |>
+    
+    filter(vegGroup != "GERMINANT") |>
+    
+    # Add AHM and arrange locations by AHM
+    left_join(climateNFI %>%
+                select(NFI_id, AHM),
+              by = c("NFI_id")) |>
+    
+    # Summarise over the replicates within a location
+    summarise(response = mean({{ response }}, na.rm = TRUE), 
+    # summarise(response = mean(richness, na.rm = TRUE), 
+              AHM = mean(AHM, na.rm = TRUE),
+              .by = c(location, treatment, meas_seq, vegGroup)) |>
+    
+    arrange(treatment, meas_seq, desc(AHM)) |>
+    select(location, treatment, meas_seq, vegGroup, response) |>
+    
+    pivot_wider(names_from = c(meas_seq, treatment),
+                values_from = response,
+                id_cols = c(vegGroup, location)) %>%
+    replace(is.na(.), 0) |>
+    arrange(vegGroup) |>
+    gt(rowname_col = NA)
+}
 
-## 4.3 Shrubs and herbs ------------
+total_veg_table <- function(response = c("shannon", "richness", "total_pct")){
+  total_calcs |>
+    
+    # Manually add the full-zero plot (NFI 2502002)
+    add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, 
+            NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
+            total_pct = 0, richness = 0, shannon = 0) |>
+    
+    # Add AHM and arrange locations by AHM
+    left_join(climateNFI %>%
+                select(NFI_id, treatment, AHM),
+              by = c("NFI_id", "treatment")) |>
+    
+    # Summarise over the replicates within a location
+    summarise(response = mean({{ response }}, na.rm = TRUE),
+              AHM = mean(AHM, na.rm = TRUE),
+              .by = c(location, treatment, meas_seq)) |>
+    
+    arrange(treatment, meas_seq, desc(AHM)) |>
+    select(location, treatment, meas_seq, response) |>
+    
+    pivot_wider(names_from = c(meas_seq, treatment),
+                values_from = response,
+                id_cols = c(location)) %>%
+    replace(is.na(.), 0) |>
+    gt(rowname_col = NA)
+}
+
+gtsave(total_veg_table(richness), "richness_total_table.html", path = "./tables")
+gtsave(group_veg_table(richness), "richness_grouped_table.html", path = "./tables")
+gtsave(total_veg_table(shannon), "shannon_total_table.html", path = "./tables")
+gtsave(group_veg_table(shannon), "shannon_grouped_table.html", path = "./tables")
+gtsave(total_veg_table(total_pct), "pctCov_total_table.html", path = "./tables")
+gtsave(group_veg_table(total_pct), "pctCov_grouped_table.html", path = "./tables")
+
+#  ——————————————---------------------------------------------------------------
+
+# 5. Interaction exploration ---------------------------------------------------
+
+## 5.1 Total ----
+
+## 5.2 Trees ----
+
+## 5.3 Shrubs and herbs ------------
 #' Shrubs have a negative aridity effect that gets increasingly positive with 
 #' retention. The sign actually flips in complete retention so dryer sites are 
 #' predicted to have higher shannon and richness.
 
-### 4.3.1 shrub interaction plot ----
+### 5.3.1 shrub interaction plot ----
 
 # pulling `plot_interaction()` from vegModelPlots.R
 plot_interaction(shrub.shannon) + ylab("Linear predictor") + theme(legend.position = "none") + plot_interaction(shrub.richness) + theme(axis.title.y = element_blank())
 
-### 4.3.2 emtrends ----
+### 5.3.2 emtrends ----
 
 emtrends(shrub.shannon, pairwise ~ treatment, var = "AHM")
 emtrends(shrub.richness, pairwise ~ treatment, var = "AHM")
@@ -991,96 +1207,6 @@ emtrends(shrub.richness, pairwise ~ treatment, var = "AHM")
 
 
 #  ——————————————---------------------------------------------------------------
-
-# 5. Percent Cover (not done yet) ----------------------------------------------
-
-boxplot(veg_long$total_pct) # tons of upper outliers
-hist(veg_long$total_pct, breaks=30) # heavily tailed
-qqnorm(veg_long$total_pct)
-qqline(veg_long$total_pct) # small left skew apparent on qqplot; treat as gaussian
-
-explore_variables(richness, "TOTAL", c("AHM","canopy", "retention", "preTOTAL", "BRYOID", "HERB", "SHRUB", "TREE", "GERMINANT"))
-
-fitdistrplus::plotdist((veg_long$total_pct
-                        ))
-# Pretty linear relationships for all veg groups except Germinant.
-# AHM peaks. Retention flat.
-
-ggplot(aes(x = canopy,
-           y = TOTAL,
-           colour = meas_seq,
-           group = meas_seq),
-       data = richness)+
-  geom_point()+
-  geom_smooth(method = "lm",
-              se = FALSE) # meas_seq has different slopes and intercepts.
-
-#### 4.0.1 Colinearity check ----
-
-car::vif(lm(TOTAL ~ scale(AHM) * treatment + preTOTAL, data = richness)) 
-
-# nothing >= 5, but scale(AHM):treatment has a high GVIF with scale(AHM), 
-# indicating that this may be a problem.
-
-### 3.1.2 validation ----
-
-# total model, normal distribution
-
-total.richness <- glmmTMB(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
-                          data = richness,
-                          family = gaussian(),
-                          REML = FALSE,
-                          na.action = "na.fail")
-
-total.richness.lmer <- lme4::lmer(TOTAL ~ scale(AHM) * treatment + preTOTAL + meas_seq + (1|location/replicate),
-                                  data = richness)
-
-# check_model
-sim <- simulateResiduals(total.richness)
-plot(sim)
-check_model(sim)
-
-# linear residuals examination:
-hist(resid(total.richness), breaks = 30, main = "Residual Distribution", col = "lightblue")
-
-testCategorical(sim, catPred = richness$treatment)
-testDispersion(sim)
-testOutliers(sim)
-
-qqnorm(resid(total.richness))
-qqline(resid(total.richness), col = "red")
-shapiro.test(resid(total.richness)) # p-value = 0.05807
-
-### 3.1.3 model selection -----
-# Models appear heteroscedastic. total.richness has by far the lowest AIC. 
-
-MuMIn::dredge(total.richness) # nothing to eliminate, ditching interaction term doesn't lower AICc
-
-
-### 3.1.4 final model ----
-
-summary(total.richness)
-
-car::Anova(total.richness)
-
-richness.tot.emm <- emmeans(total.richness, ~ treatment)
-pairs(richness.tot.emm)
-
-# Significance matrix (p-values in upper triangle, differences in lower):
-pwpm(richness.tot.emm)
-
-# Effect sizes, maybe lets not go this route.
-eff_size(richness.tot.emm)
-
-veg_long
-
-
-
-veg %>%
-  dplyr::reframe(richness = n_distinct(spp),
-                 .by = c(treatment, vegGroup)) %>%
-  arrange(treatment, vegGroup)
-  
 
 
 
