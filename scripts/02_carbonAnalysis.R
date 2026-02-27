@@ -1000,7 +1000,7 @@ car::vif(lm(soil_min ~ scale(AHM) * treatment + pre_soil_min, data = C), type = 
 
 # lognormal, gamma, tweedie
 
-m.Gam <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
+m.Gam <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep),
                  family = Gamma(link = "log"),
                  data = C,
                  REML = FALSE)
@@ -1010,7 +1010,7 @@ m.logN <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min)
                   data = C,
                   REML = FALSE)
 
-m.twee <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep/NFI_id),
+m.twee <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep),
                   family = tweedie(link = "log"),
                   data = C,
                   REML = FALSE) # twee struggling to converge
@@ -1039,6 +1039,7 @@ plotResiduals(sim.Gam, m.Gam$frame$`scale(pre_below_total)`) # upper is slightly
 
 soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_min) + (1|location/rep),
                    family = Gamma(link="log"),
+                   #dispformula = ~ year,
                    data = C)
 
 plot(simulateResiduals(soil.min)) # dispformula = ~ year is the only parameter to fix issues.
