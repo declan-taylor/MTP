@@ -62,7 +62,7 @@ hist(shannon$TOTAL, breaks=30) # left skewed
 ggplot(shannon, aes(x = TOTAL)) + 
   geom_density() + 
   theme_classic() # response variable is slightly left skewed & bimodal
-shapiro.test(shannon$TOTAL) # p = 0.02041
+shapiro.test(shannon$TOTAL) # p-value = 0.001713
 summary(shannon$TOTAL) # mean = 1.896, includes 0s.
 qqnorm(shannon$TOTAL)
 qqline(shannon$TOTAL) # small left skew apparent on qqplot; treat as gaussian
@@ -114,26 +114,26 @@ sim.logN <- simulateResiduals(m.logN)
 
 plot(sim.Gaus) # heteroskedasticity looks okay
 plot(sim.ziG) #nope
-plot(sim.logN) # curved
+plot(sim.logN) # curved but at least not assuming normal data.
 plot(m.twee) # no go. 
 
-testCategorical(sim.Gaus, catPred = m.Gaus$frame$year) # Gaus weirdly good
-tapply(residuals(sim.Gaus, type = "response"), m.Gaus$frame$treatment, sd) #heteroskedasticity is fairly large.
+testCategorical(sim.logN, catPred = m.logN$frame$treatment) 
+plotResiduals(sim.Gaus, m.Gaus$frame$`scale(preTOTAL)`) # gaus better on all cont predictors
 
-testDispersion(sim.Gaus) # Gaus good
+testDispersion(sim.Gaus) # Gaus slightly better
 testOutliers(sim.Gaus) # Gaus good
-performance::check_singularity(m.Gaus) # No singularity fit
-testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # logN fails
 
 total.shannon <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                          data = shannon,
-                         family = gaussian()) # scaling pre-total has improved model 
+                         family = lognormal(link = "log"),
+                         ziformula = ~ 1)
 
 m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
               data = shannon,
-              family = gaussian()) 
+              family = lognormal(link = "log"),
+              ziformula = ~ 1) 
 
-anova(m0, total.shannon, test = "LRT") # p = 1.3e-11
+anova(m0, total.shannon, test = "LRT") # 9.922e-09 ***
 
 summary(total.shannon)
   
@@ -158,9 +158,8 @@ ggplot(data=shannon, aes(scale(AHM), TREE))+geom_point()+geom_smooth()
 m.twee <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                   data = shannon,
                    family = tweedie(link = "log"),
-                   #start=list(psi=qlogis(1.3 - 1)), 
-                   #map = list(psi=factor(NA)),
                     dispformula = ~ treatment,
+                  ziformula = ~1,
                    na.action = "na.fail")
 
 m.twee.2 <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
@@ -173,12 +172,12 @@ m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|lo
                    data = shannon,
                               family = skewnormal(link = "identity"),
                               ziformula = ~ 1,
-                              #dispformula = ~ treatment,
-                              na.action = "na.fail") 
+                              dispformula = ~ treatment,
+                              na.action = "na.fail") #both ziformula and dispform required for convergence.
 
 m.ziG <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(scale(preTREE)) + (1|location/replicate/NFI_id),
                  data = shannon,
-                              family = ziGamma(link = "log"), #0 inflated gamma
+                              family = ziGamma(link = "log"),
                               #ziformula = ~ treatment,
                               ziformula = ~ 1,
                               na.action = "na.fail") 
@@ -200,22 +199,24 @@ testCategorical(sim.twee, catPred = m.twee$frame$year)
 testDispersion(sim.twee) # skNrm passes
 testOutliers(sim.twee)  # Gam good
 
-plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # skNrm MUCH better on AHM. dispformula doesn't help tweedie
 plotResiduals(sim.twee, m.twee$frame$`scale(preTREE)`) # 
 
-tree.shannon <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate),
+tree.shannon <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                   data = shannon,
-                  family = tweedie(link = "log"),
+                  family = skewnormal(link = "identity"),
+                  ziformula = ~ 1,
                   dispformula = ~ treatment)
 
 m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate),
               data = shannon,
-              family = tweedie(link = "log"))
+              family = skewnormal(link = "identity"),
+              ziformula = ~ 1) #won't converge with all REs.
 
 anova(m0, tree.shannon, test = "LRT") # p = 3.072e-11
 
 summary(tree.shannon)
-# dropping NFI_id as it is redundant and has no variance.
+
 
 ### 2.3.4 tree analysis ----
 
@@ -234,16 +235,13 @@ explore_variables(shannon, "SHRUB", c("retention", "canopy", "AHM", "preSHRUB"))
 
 m.ziG <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                                 data = shannon,
-                               family = ziGamma(link = "log"), #0 inflated gamma
+                               family = ziGamma(link = "log"),
                                ziformula = ~ 1)
 
 m.twee <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                               data = shannon,
                               family = tweedie(link = "log"),
-                              #start=list(psi=qlogis(1.3 - 1)), 
-                              #map = list(psi=factor(NA)),
                               ziformula = ~ 1,
-                              #dispformula = ~ scale(preSHRUB),
                               na.action = "na.fail")
 
 m.skNrm <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
@@ -260,9 +258,8 @@ sim.twee <- simulateResiduals(m.twee)
 plot(sim.ziG) # worse quantiles, better deviation
 plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
-testCategorical(sim.twee, catPred = m.twee$frame$year)
-testDispersion(sim.twee) # skNrm passes
+testCategorical(sim.ziG, catPred = m.ziG$frame$year) #ziG worse
+testDispersion(sim.twee)
 testOutliers(sim.twee)  # Gam good
 plotResiduals(sim.twee, rank = TRUE)
 plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
@@ -302,7 +299,7 @@ explore_variables(shannon, "HERB", c("retention", "canopy", "AHM", "preHERB"))
 ### 2.5.2 model ----
 m.ziG <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
                               data = shannon,
-                              family = ziGamma(link = "log"), #0 inflated gamma
+                              family = ziGamma(link = "log"), 
                               ziformula = ~ 1)
 
 m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
@@ -315,7 +312,7 @@ m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|loc
 sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 
-plot(sim.ziG) # worse quantiles, better deviation
+plot(sim.ziG) # hot garbage
 plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
 
 # twee is good enough and the residuals in any one category are not particularly bad. Dispesion modelling does not improve the fit.
@@ -363,16 +360,16 @@ m.ziG <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|
                                 data = shannon,
                                 family = ziGamma(link = "log"), #0 inflated gamma
                                 ziformula = ~ 1,
-                                na.action = "na.fail")  #tons of NA values
+                                na.action = "na.fail")
 m.twee <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                               data = shannon,
-                               family = tweedie(link = "log"), #0 inflated gamma
-                               ziformula = ~ 1,
-                               na.action = "na.fail")  #tons of NA values
+                               family = tweedie(link = "log"),
+                            #   ziformula = ~ 1,
+                               na.action = "na.fail") 
 m.skNrm <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                    data = shannon,
                                 family = skewnormal(link = "identity"),
-                                ziformula = ~ 1, # BETTER WITHOUT ZERO INFLATION
+                             #   ziformula = ~ 1, # BETTER WITHOUT ZERO INFLATION
                                 na.action = "na.fail")
 
 ### 2.6.3 verification ----
@@ -382,21 +379,20 @@ sim.skNrm <- simulateResiduals(m.skNrm)
 sim.twee <- simulateResiduals(m.twee)
 
 plot(sim.ziG) 
-plot(sim.skNrm) # best residual versus predicted.
-plot(sim.twee)
+plot(sim.skNrm) 
+plot(sim.twee) # dHARMA residuals show less of a skew though qqplot is maybe slightly less clean
 
-bryoid.shannon <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
+bryoid.shannon <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate),
                           data = shannon,
-                          family = skewnormal(link = "identity"),
-                          ziformula = ~ 1) # NFI_id is capturing a liminal amount of variance
+                          family = tweedie(link = "log")) # NFI_id is capturing a liminal amount of variance
 
 m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
-              family = skewnormal(link = "identity"),
+              family = tweedie(link = "log"),
               data = shannon)
 
-anova(m0, bryoid.shannon) # p = 9.938e-07 ***
+anova(m0, bryoid.shannon) # p = 0.001199 **
 
-
+summary(bryoid.shannon)
 
 
 #  ——————————————---------------------------------------------------------------
@@ -832,13 +828,14 @@ testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # logN fails
 
 total.pctCov <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                          data = pctCov,
-                         family = gaussian()) 
+                        family = lognormal(link = "log"),
+                        ziformula = ~ 1) 
 
 m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
               data = pctCov,
-              family = gaussian()) 
+              family = lognormal(link = "log")) 
 
-anova(m0, total.pctCov, test = "LRT") # p = 1.3e-11
+anova(m0, total.pctCov, test = "LRT") 
 
 summary(total.pctCov)
 
@@ -847,7 +844,7 @@ summary(total.pctCov)
 ## 4.3 TREES  ------------------------------------------------------------------
 ### 4.3.1 visualization ----
 hist(pctCov$TREE, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
-hist(sqrt(pctCov$TREE), breaks = 20) # potentially even worse.
+hist(sqrt(pctCov$TREE), breaks = 20)
 
 plot(pctCov$canopy, pctCov$TREE, xlab = "Canopy", 
      ylab = "Percent Cover")
@@ -863,15 +860,13 @@ ggplot(data=pctCov, aes(scale(AHM), TREE))+geom_point()+geom_smooth()
 m.twee <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                   data = pctCov,
                   family = tweedie(link = "log"),
-                  #start=list(psi=qlogis(1.3 - 1)), 
-                  #map = list(psi=factor(NA)),
-                  dispformula = ~ treatment,
+                  #dispformula = ~ treatment,
                   na.action = "na.fail")
 
 m.twee.2 <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                     data = pctCov,
                     family = tweedie(link = "log"),
-                    ziformula = ~ 1,
+                   # ziformula = ~ 1,
                     na.action = "na.fail")
 
 m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
@@ -883,7 +878,7 @@ m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|lo
 
 m.ziG <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                  data = pctCov,
-                 family = ziGamma(link = "log"), #0 inflated gamma
+                 family = ziGamma(link = "log"), 
                  #ziformula = ~ treatment,
                  ziformula = ~ 1,
                  na.action = "na.fail") 
@@ -908,19 +903,17 @@ testOutliers(sim.twee)  # Gam good
 plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
 plotResiduals(sim.twee, m.twee$frame$`scale(preTREE)`) # 
 
-tree.pctCov <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate),
+tree.pctCov <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                         data = pctCov,
-                        family = tweedie(link = "log"),
-                        dispformula = ~ treatment)
+                        family = tweedie(link = "log"))
 
-m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate),
+m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate/NFI_id),
               data = pctCov,
               family = tweedie(link = "log"))
 
-anova(m0, tree.pctCov, test = "LRT") # p = 3.072e-11
+anova(m0, tree.pctCov, test = "LRT") 
 
 summary(tree.pctCov)
-# dropping NFI_id as it is redundant and has no variance.
 
 ### 4.3.4 tree analysis ----
 
@@ -930,7 +923,7 @@ summary(tree.pctCov)
 
 hist(pctCov$SHRUB, breaks=20)
 hist(sqrt(pctCov$SHRUB), breaks=20)
-qqnorm((pctCov$SHRUB)) # sqrt and log dont help.
+qqnorm((pctCov$SHRUB)) 
 qqline(pctCov$SHRUB)
 
 explore_variables(pctCov, "SHRUB", c("retention", "canopy", "AHM", "preSHRUB"))
@@ -939,15 +932,13 @@ explore_variables(pctCov, "SHRUB", c("retention", "canopy", "AHM", "preSHRUB"))
 
 m.ziG <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                  data = pctCov,
-                 family = ziGamma(link = "log"), #0 inflated gamma
+                 family = ziGamma(link = "log"), 
                  ziformula = ~ 1)
 
 m.twee <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                   data = pctCov,
                   family = tweedie(link = "log"),
-                  #start=list(psi=qlogis(1.3 - 1)), 
-                  #map = list(psi=factor(NA)),
-                  ziformula = ~ 1,
+                  #ziformula = ~ 1,
                   #dispformula = ~ scale(preSHRUB),
                   na.action = "na.fail")
 
@@ -955,7 +946,7 @@ m.skNrm <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|
                    data = pctCov,
                    family = skewnormal(link = "identity"),
                    ziformula = ~ 1,
-                   na.action = "na.fail") # not converging
+                   na.action = "na.fail") # optimizer invalid space
 
 ### 4.4.3 verification----
 
@@ -963,27 +954,17 @@ sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 
 plot(sim.ziG) # worse quantiles, better deviation
-plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
+plot(sim.twee) # bang-on
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
-testCategorical(sim.twee, catPred = m.twee$frame$year)
-testDispersion(sim.twee) # skNrm passes
-testOutliers(sim.twee)  # Gam good
-plotResiduals(sim.twee, rank = TRUE)
-plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
-plotResiduals(sim.twee, m.twee$frame$`scale(preSHRUB)`)
-
-shrub.pctCov <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
+shrub.pctCov <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location),
                          data = pctCov,
-                         family = tweedie(link = "log"),
-                         ziformula = ~ 1,
-                         na.action = "na.fail")
+                         family = tweedie(link = "log")) # location is the only random effect that explains variation
 
 m0 <- glmmTMB(SHRUB ~ 1 + (1|location/replicate/NFI_id),
               family = tweedie(link = "log"),
               data = pctCov)
 
-anova(m0, shrub.pctCov) # p = 2.618e-13 ***
+anova(m0, shrub.pctCov)
 
 summary(shrub.pctCov)
 
@@ -993,21 +974,16 @@ summary(shrub.pctCov)
 
 ### 4.5.1 visualization ----
 hist(pctCov$HERB, breaks=20)
-shapiro.test((pctCov$HERB)) # p-value = 4.945e-05
-qqnorm(pctCov$HERB) # sqrt and log dont help.
+qqnorm(pctCov$HERB) 
 qqline(pctCov$HERB)
 range(pctCov$HERB)
-
-ggplot(data = pctCov %>% filter(HERB == 0),
-       aes(treatment, HERB))+
-  geom_bar() # most zeros occur in retention[0:0.3]
 
 explore_variables(pctCov, "HERB", c("retention", "canopy", "AHM", "preHERB"))
 
 ### 4.5.2 model ----
 m.ziG <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
                  data = pctCov,
-                 family = ziGamma(link = "log"), #0 inflated gamma
+                 family = ziGamma(link = "log"), 
                  ziformula = ~ 1)
 
 m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
@@ -1015,36 +991,33 @@ m.twee <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|loc
                   family = tweedie(link = "log"),
                   na.action = "na.fail")
 
+m.skNrm <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
+                   data = pctCov,
+                   family = skewnormal(link = "identity"),
+                   ziformula = ~ 1,
+                   na.action = "na.fail") #optimizer issue
+
 ### 4.5.3 validation -----
 
-sim.ziG <- simulateResiduals(m.ziG)
-sim.twee <- simulateResiduals(m.twee)
+sim.ziG <- simulateResiduals(m.ziG) # not great at all
+sim.skNrm <- simulateResiduals(m.skNrm)
+sim.twee <- simulateResiduals(m.twee) # great
 
-plot(sim.ziG) # worse quantiles, better deviation
-plot(sim.twee) # significant deviation, bad dispersion / fails KS. Modelling constant zero inflation improves things.
-
-# twee is good enough and the residuals in any one category are not particularly bad. Dispesion modelling does not improve the fit.
-
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
-testCategorical(sim.twee, catPred = m.twee$frame$year)
-testDispersion(sim.twee) # skNrm passes
-testOutliers(sim.twee)  # Gam good
-plotResiduals(sim.twee, rank = TRUE)
-plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # bad; adding a dispersion formula for AHM worsens
-plotResiduals(sim.twee, m.twee$frame$`scale(preHERB)`)
+plot(sim.ziG) # not great at all
+plot(sim.twee) # great
+plot(sim.skNrm) # not great either
 
 herb.pctCov <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate),
                         data = pctCov,
-                        family = tweedie(link = "log"),
-                        na.action = "na.fail")
+                        family = tweedie(link = "log"))
 
-m0 <- glmmTMB(HERB ~ 1 + (1|location/replicate/NFI_id),
+m0 <- glmmTMB(HERB ~ 1 + (1|location/replicate),
               family = tweedie(link = "log"),
-              data = pctCov)
+              data = pctCov) # null model not converging with all random effects
 
-anova(m0, herb.pctCov) # p = 9.806e-11 ***
+anova(m0, herb.pctCov)
 
-summary(herb.pctCov) # need to drop NFI_id random effect, location on it's own still captures virtually 0 variation.
+summary(herb.pctCov) # dropping NFI_id random effect
 
 ### 4.5.4 herb analysis ----
 
@@ -1053,7 +1026,7 @@ summary(herb.pctCov) # need to drop NFI_id random effect, location on it's own s
 
 ### 4.6.1 visualization ----
 
-hist(pctCov$BRYOID, breaks=20) # a ton of zeros
+hist(pctCov$BRYOID, breaks=20) #mega zeros
 qqnorm((pctCov$BRYOID))
 qqline(pctCov$BRYOID)
 
@@ -1066,19 +1039,19 @@ explore_variables(pctCov, "BRYOID", c("retention", "canopy", "AHM", "preBRYOID")
 
 m.ziG <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                  data = pctCov,
-                 family = ziGamma(link = "log"), #0 inflated gamma
+                 family = ziGamma(link = "log"), 
                  ziformula = ~ 1,
-                 na.action = "na.fail")  #tons of NA values
+                 na.action = "na.fail")
 m.twee <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                   data = pctCov,
-                  family = tweedie(link = "log"), #0 inflated gamma
-                  ziformula = ~ 1,
-                  na.action = "na.fail")  #tons of NA values
+                  family = tweedie(link = "log"),
+    #              ziformula = ~ 1,
+                  na.action = "na.fail") 
 m.skNrm <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                    data = pctCov,
                    family = skewnormal(link = "identity"),
-                   ziformula = ~ 1, # BETTER WITHOUT ZERO INFLATION
-                   na.action = "na.fail")
+                   ziformula = ~ 1, 
+                   na.action = "na.fail") # some invalid param space
 
 ### 4.6.3 verification ----
 
@@ -1087,20 +1060,18 @@ sim.skNrm <- simulateResiduals(m.skNrm)
 sim.twee <- simulateResiduals(m.twee)
 
 plot(sim.ziG) 
-plot(sim.skNrm) # best residual versus predicted.
-plot(sim.twee)
+plot(sim.skNrm) 
+plot(sim.twee) # bestest model fit
 
 bryoid.pctCov <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (1|location/replicate/NFI_id),
                           data = pctCov,
-                          family = skewnormal(link = "identity"),
-                          ziformula = ~ 1) # NFI_id is capturing a liminal amount of variance
+                         family = tweedie(link = "log")) # NFI_id is capturing a liminal amount of variance
 
 m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
-              family = skewnormal(link = "identity"),
+              family = tweedie(link = "log"),
               data = pctCov)
 
-anova(m0, bryoid.pctCov) # p = 9.938e-07 ***
-
+anova(m0, bryoid.pctCov)
 
 
 #  ——————————————---------------------------------------------------------------
