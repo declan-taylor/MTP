@@ -139,6 +139,15 @@ summary(total.shannon)
   
 ### 2.1.4 total shannon analysis ----
 
+summary(total.shannon) # variance is captured in the finest scale of random effects.
+
+print(emmeans(total.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(total.shannon, ~ treatment,
+                    type = "response")))
+
+
 ## 2.3 TREES  ------------------------------------------------------------------
 ### 2.3.1 visualization ----
 hist(shannon$TREE, breaks=20) # very right skewed. Zero inflated. Log normal, ziGamma, inverse gaussian?
@@ -220,6 +229,12 @@ summary(tree.shannon)
 
 ### 2.3.4 tree analysis ----
 
+print(emmeans(tree.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(tree.shannon, ~ treatment,
+                    type = "response")))
+
 ## 2.4 SHRUBS ------------------------------------------------------------------
 
 ### 2.4.1 visualization ----
@@ -268,8 +283,7 @@ plotResiduals(sim.twee, m.twee$frame$`scale(preSHRUB)`)
 shrub.shannon <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                   data = shannon,
                   family = tweedie(link = "log"),
-                  ziformula = ~ 1,
-                  na.action = "na.fail")
+                  ziformula = ~ 1)
 
 m0 <- glmmTMB(SHRUB ~ 1 + (1|location/replicate/NFI_id),
               family = tweedie(link = "log"),
@@ -280,6 +294,12 @@ anova(m0, shrub.shannon) # p = 2.618e-13 ***
 summary(shrub.shannon)
 
 ### 2.4.4 shrub analysis ----
+
+print(emmeans(shrub.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(shrub.shannon, ~ treatment,
+                    type = "response")))
 
 ## 2.5 HERBS -------------------------------------------------------------------
 
@@ -327,8 +347,7 @@ plotResiduals(sim.twee, m.twee$frame$`scale(preHERB)`)
 
 herb.shannon <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate),
                          data = shannon,
-                         family = tweedie(link = "log"),
-                         na.action = "na.fail")
+                         family = tweedie(link = "log"))
 
 m0 <- glmmTMB(HERB ~ 1 + (1|location/replicate/NFI_id),
               family = tweedie(link = "log"),
@@ -340,6 +359,11 @@ summary(herb.shannon) # need to drop NFI_id random effect, location on it's own 
 
 ### 2.5.4 herb analysis ----
 
+print(emmeans(herb.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(herb.shannon, ~ treatment,
+                    type = "response")))
 
 ## 2.6 BRYOIDS -----------------------------------------------------------------
 
@@ -392,7 +416,15 @@ m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
 
 anova(m0, bryoid.shannon) # p = 0.001199 **
 
+### 2.6.4 bryoid analysis ----
+
 summary(bryoid.shannon)
+
+print(emmeans(bryoid.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(bryoid.shannon, ~ treatment,
+                    type = "response")))
 
 
 #  ——————————————---------------------------------------------------------------
@@ -452,7 +484,13 @@ m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
 
 anova(m0, total.richness, test = "LRT") # p < 2e-16
 
-### 3.1.3 ------
+### 3.1.3 richness analysis ------
+
+print(emmeans(total.shannon, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(total.shannon, ~ treatment,
+                    type = "response")))
 
 ##3.2  TREE  -------------------------------------------------------------------
 
@@ -514,16 +552,23 @@ tree.richness <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) +
                          data = richness,
                          family = compois(link = "log"))
 
-### 3.2.4 final model----
+### 3.2.3 final model----
 summary(tree.richness)
 
 car::Anova(tree.richness)
 
-pairs(emmeans(tree.richness, ~ treatment))
-
 #' 60% has significantly higher richness; the difference between 60 and control
 #' is also significant because control has relativley low richness.
 
+### 3.2.4 tree analysis ----
+
+pairs(emmeans(tree.richness, ~ treatment))
+
+print(emmeans(tree.richness, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(tree.richness, ~ treatment,
+                    type = "response")))
 
 ## 3.3 SHRUB  ------------------------------------------------------------------
 
@@ -566,6 +611,9 @@ m.nbi <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|lo
                  REML = FALSE,
                  na.action = "na.fail") # tried nbinom 1, 2, 12; none converge
 
+
+### 3.3.3 model verification ----
+
 sim.coPo <- simulateResiduals(m.coPo) #coPo much better
 sim.pois <- simulateResiduals(m.pois)
 
@@ -584,13 +632,17 @@ qqnorm(resid(m.coPo))
 qqline(resid(m.coPo), col = "red")
 shapiro.test(resid(m.coPo)) # p-value = 0.7494
 
-# final model
 shrub.richness <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                            data = richness,
                            family = compois(link = "log"))
 
-### 3.3.3
+### 3.3.4 shrub model analysis ----
 
+print(emmeans(shrub.richness, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(shrub.richness, ~ treatment,
+                    type = "response")))
 
 ## 3.4 HERB  ------------------------------------------------------------------
 
@@ -663,14 +715,17 @@ herb.richness <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) +
                   data = richness,
                   family = poisson(link = "log"))
 
+### 3.4.4 herb analysis ----
+
 summary(herb.richness)
 
 car::Anova(herb.richness)
 
-#pairs(emmeans(herb.richness.step, ~ treatment))
+print(emmeans(herb.richness, ~ year * treatment,
+              type = "response"))
 
-#' Most are significant because the control has incredibly low richness, 
-#' significantly different from all other levels.
+print(pairs(emmeans(herb.richness, ~ treatment,
+                    type = "response")))
 
 
 ## 3.5 BRYOID  ------------------------------------------------------------------
@@ -757,13 +812,16 @@ bryoid.richness <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRY
            data = richness,
            family = nbinom1(link = "log"))
 
+
+### 3.5.4 bryoid analysis ----
+
 summary(bryoid.richness)
 
-car::Anova(bryoid.richness)
+print(emmeans(bryoid.richness, ~ year * treatment,
+              type = "response"))
 
-emmeans(bryoid.richness, ~ treatment)
-pairs()
-pwpm()
+print(pairs(emmeans(bryoid.richness, ~ treatment,
+                    type = "response")))
 
 #  ——————————————---------------------------------------------------------------
 # 4. Percent Cover models  -----------------------------------------------------------
@@ -837,9 +895,16 @@ m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
 
 anova(m0, total.pctCov, test = "LRT") 
 
+### 4.1.4 total pctCov analysis ----
+
 summary(total.pctCov)
 
-### 4.1.4 total pctCov analysis ----
+print(emmeans(total.pctCov, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(total.pctCov, ~ treatment,
+                    type = "response")))
+
 
 ## 4.3 TREES  ------------------------------------------------------------------
 ### 4.3.1 visualization ----
@@ -917,6 +982,12 @@ summary(tree.pctCov)
 
 ### 4.3.4 tree analysis ----
 
+print(emmeans(tree.pctCov, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(tree.pctCov, ~ treatment,
+                    type = "response")))
+
 ## 4.4 SHRUBS ------------------------------------------------------------------
 
 ### 4.4.1 visualization ----
@@ -970,6 +1041,12 @@ summary(shrub.pctCov)
 
 ### 4.4.4 shrub analysis ----
 
+print(emmeans(shrub.pctCov, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(shrub.pctCov, ~ treatment,
+                    type = "response")))
+
 ## 4.5 HERBS -------------------------------------------------------------------
 
 ### 4.5.1 visualization ----
@@ -1021,6 +1098,11 @@ summary(herb.pctCov) # dropping NFI_id random effect
 
 ### 4.5.4 herb analysis ----
 
+print(emmeans(herb.pctCov, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(herb.pctCov, ~ treatment,
+                    type = "response")))
 
 ## 4.6 BRYOIDS -----------------------------------------------------------------
 
@@ -1053,7 +1135,7 @@ m.skNrm <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYOID) + (
                    ziformula = ~ 1, 
                    na.action = "na.fail") # some invalid param space
 
-### 4.6.3 verification ----
+### 4.6.3 validation ----
 
 sim.ziG <- simulateResiduals(m.ziG)
 sim.skNrm <- simulateResiduals(m.skNrm)
@@ -1071,8 +1153,15 @@ m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
               family = tweedie(link = "log"),
               data = pctCov)
 
+### 4.6.4 bryoid analysis ----
+
 anova(m0, bryoid.pctCov)
 
+print(emmeans(bryoid.pctCov, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(bryoid.pctCov, ~ treatment,
+                    type = "response")))
 
 #  ——————————————---------------------------------------------------------------
 # 5. Veg data tables  -----------------------------------------------------------

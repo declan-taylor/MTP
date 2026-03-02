@@ -328,9 +328,9 @@ total <- glmmTMB(total ~ year * treatment * scale(AHM) + scale(pre_total) +
 summary(total) # dropping rep, that variation is absorbed into NFI_id
 
 # Marginal means averaged over distribution of AHM
-View(print(emmeans(total, ~ year * treatment, type = "response")))
+print(emmeans(total, ~ year * treatment, type = "response"))
 
-View(print(pairs(emmeans(total, ~ treatment, type = "response"))))
+print(pairs(emmeans(total, ~ treatment, type = "response")))
 
 pwpp(total.emm)
 
@@ -416,11 +416,11 @@ summary(above.total)
 ### 3.2.4 above_total analysis ----
 
 # Marginal means averaged over distribution of AHM
-View(print(emmeans(above.total, ~ year * treatment,
-                   type = "response")))
+print(emmeans(above.total, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(above.total, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(above.total, ~ treatment,
+                         type = "response")))
 
 
 ## 3.3 Live Trees  -------------------------------------------------------------
@@ -508,11 +508,11 @@ live.trees <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_liv
 
 summary(live.trees) # retatining full random effect structure.
 
-View(print(emmeans(live.trees, ~ year * treatment,
-                   type = "response")))
+print(emmeans(live.trees, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(live.trees, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(live.trees, ~ treatment,
+                         type = "response")))
 
 
 ## 3.4 Dead Trees -------------------------------------------------------------
@@ -591,11 +591,11 @@ dead.trees <- glmmTMB(dead_trees ~ year * treatment * scale(AHM) + scale(pre_dea
 ### 3.4.4 EMMs ----
 summary(dead.trees) # variance is captured in the finest scale of random effects.
 
-View(print(emmeans(dead.trees, ~ year * treatment,
-                   type = "response")))
+print(emmeans(dead.trees, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(dead.trees, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(dead.trees, ~ treatment,
+                         type = "response")))
 
 
 
@@ -672,11 +672,11 @@ understory <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_und
 
 summary(understory)
 
-View(print(emmeans(understory, ~ year * treatment,
-                   type = "response")))
+print(emmeans(understory, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(understory, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(understory, ~ treatment,
+                         type = "response")))
 
 
 ## 3.6 Debris --------------------------------------------------------------
@@ -741,11 +741,11 @@ debris <- glmmTMB(debris ~ year * treatment * scale(AHM) + scale(pre_debris) + (
 ### 3.6.4 marginal means ----
 summary(debris) # Variance in all levels of random effects.
 
-View(print(emmeans(debris, ~ year * treatment,
-                   type = "response")))
+print(emmeans(debris, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(debris, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(debris, ~ treatment,
+                         type = "response")))
 
 
 
@@ -816,11 +816,11 @@ below.total <- glmmTMB(below_total ~ year * treatment * scale(AHM) + scale(pre_b
 
 summary(below.total)
 
-View(print(emmeans(below.total, ~ year * treatment,
-                   type = "response")))
+print(emmeans(below.total, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(below.total, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(below.total, ~ treatment,
+                         type = "response")))
 
 
 ## 3.8 Roots -------------------------------------------------------
@@ -880,11 +880,11 @@ roots <- glmmTMB(roots ~ year * treatment * scale(AHM) + scale(pre_roots) + (1|l
 
 summary(roots)
 
-View(print(emmeans(roots, ~ year * treatment,
-                   type = "response")))
+print(emmeans(roots, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(roots, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(roots, ~ treatment,
+                         type = "response")))
 
 
 ## 3.9 Forest Floor -------------------------------------------------------
@@ -967,11 +967,11 @@ ff <- glmmTMB(ff ~ year * treatment * scale(AHM) + scale(pre_ff) + (1|location/r
 
 summary(ff)
 
-View(print(emmeans(ff, ~ year * treatment,
-                   type = "response")))
+print(emmeans(ff, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(ff, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(ff, ~ treatment,
+                         type = "response")))
   
 ## 3.10 Mineral soil ------------------------------------------------------------
 
@@ -1048,11 +1048,92 @@ plot(simulateResiduals(soil.min)) # dispformula = ~ year is the only parameter t
 
 summary(soil.min)
 
-View(print(emmeans(soil.min, ~ year * treatment,
-                   type = "response")))
+print(emmeans(soil.min, ~ year * treatment,
+                   type = "response"))
 
-View(print(pairs(emmeans(soil.min, ~ treatment,
-                         type = "response"))))
+print(pairs(emmeans(soil.min, ~ treatment,
+                         type = "response")))
+
+
+## 3.11 Herbs and shrubs ----
+
+### 3.5.1 visualization ----
+boxplot(C$understory) 
+hist(C$understory, breaks=30)
+summary(C$understory) # zeros present (5)
+
+explore_variables(C, "understory", c("AHM","canopy", "retention", "pre_understory", "roots", "ff", "live_trees", "dead_trees", "debris"))
+# Lowers with canopy cover slightly, roots, debris.
+
+ggplot(aes(x = AHM,
+           y = understory,
+           colour = treatment,
+           group = treatment),
+       data = C)+
+  geom_point()+
+  geom_smooth(method = "lm",
+              se = FALSE) # carbon incrases with aridity in year 1, in 60 and 30
+
+car::vif(lm(understory ~ scale(AHM) * treatment + pre_understory, data = C), type = 'predictor') # nothing > 1.1
+
+### 3.5.2 candidate models -----------------------------------------------------
+
+m.ziG <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 data = C,
+                 REML = FALSE)
+
+m.twee <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
+                  family = tweedie(link = "log"),
+                  data = C,
+                  REML = FALSE)
+
+m.logN <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
+                  family = lognormal(),
+                  ziformula = ~ 1,
+                  data = C,
+                  REML = FALSE)
+
+### 3.5.3 validation ----
+# m.twee, m.ziG, m.logN
+
+performance::check_collinearity(m.twee, interaction = TRUE) # reasonable for interaction terms
+
+# linear residuals examination:
+hist(resid(m.logN), breaks = 30, main = "Residual Distribution", col = "lightblue") # twee looks better than ziG
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.twee <- simulateResiduals(m.twee)
+sim.logN <- simulateResiduals(m.logN)
+
+plot(sim.ziG) # logN best qqplot, twee best quantile deviations
+
+testCategorical(sim.logN, catPred = m.logN$frame$treatment)
+testDispersion(sim.logN) # twee the best, ziG the worst
+testOutliers(sim.ziG) #ziG the best
+
+plotResiduals(sim.ziG, C$AHM) # ziG is the best here
+plotResiduals(sim.ziG, fitted(m.ziG)) #twee looks better
+# issues on both residual examinations for the logN model.
+# splines on AHM don't meaningfully fix the problem. coefficients appear robust.
+# twee best AIC.
+
+understory <- glmmTMB(understory ~ year * treatment * scale(AHM) + scale(pre_understory) + (1|location/rep/NFI_id),
+                      family = tweedie(link = "log"),
+                      data = C)
+
+
+### 3.5.4 EMMs ----
+
+summary(understory)
+
+print(emmeans(understory, ~ year * treatment,
+              type = "response"))
+
+print(pairs(emmeans(understory, ~ treatment,
+                    type = "response")))
+
 
 
 
