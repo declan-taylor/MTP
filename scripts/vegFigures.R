@@ -226,7 +226,106 @@ pct_v_ret + rich_v_ret + shan_v_ret + plot_layout(ncol = 1)
 
 pct_v_loc + rich_v_loc + shan_v_loc + plot_layout(ncol = 1)
 
-# 5. Missing data overview fig  -----------------------------------------------------------
+
+# 5. Recovery figures ----------------------------------------------------------
+
+## 5.1 Calculate recovery (dataframe) ----
+delta_veg <- group_calcs |>
+  ungroup() |>
+  bind_rows(total_calcs |>
+              mutate(vegGroup = "TOTAL")) %>%
+  filter(meas_seq != 0) |>
+  left_join(veg |>
+              mutate(yyyy = as.numeric(substr(date, 1, 4))) |>
+              distinct(NFI_id, meas_seq, yyyy),
+            by = c("NFI_id", "meas_seq")) |>
+  add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
+          vegGroup = factor(c("TOTAL", "BRYOID", "SHRUB", "HERB", "TREE", "GERMINANT")), total_pct = 0, richness = 0, shannon = 0, yyyy = 2019) |>
+  filter(vegGroup != "GERMINANT") |>
+  pivot_longer(total_pct:shannon,
+               names_to = "response") |> 
+  pivot_wider(names_from = vegGroup,
+              id_cols = c(location, treatment, retention, NFI_id, meas_seq, year, yyyy, response)) %>%
+  replace(is.na(.), 0) %>% # All NAs are true 0s. This is what requires the pivoting, to expose missing 0s.
+  summarise(
+    across(c(yyyy, HERB, SHRUB, TREE, BRYOID, TOTAL),
+           ~ .[meas_seq == 2] - .[meas_seq == 1]),
+    .by = c(location, treatment, retention, NFI_id, response))|>
+  
+  # annualize the carbon deltas
+  mutate(across(HERB:TOTAL,
+                ~ . / yyyy)) |>
+  select(-c(yyyy)) |>
+  pivot_longer(HERB:TOTAL,
+               names_to = "vegGroup") |>
+  pivot_wider(names_from = response,
+              values_from = value) %>%
+  left_join(climateNFI %>%
+              select(NFI_id, AHM),
+            by = c("NFI_id")) %>%
+  mutate(veg_order = c("TREE" = 1,
+                       "SHRUB" = 2,
+                       "HERB" = 3,
+                       "BRYOID" = 4,
+                       "TOTAL" = 5)[vegGroup],
+         location = fct_reorder(location, AHM, .desc = TRUE)) |>
+  mutate(vegGroup = fct_reorder(vegGroup, veg_order)) |>
+  summarise(total_pct = mean(total_pct),
+            shannon = mean(shannon),
+            richness = mean(richness),
+            AHM = mean(AHM),
+            .by = c(location, treatment, vegGroup, veg_order)) |>
+  arrange(location, treatment, vegGroup)
+
+## 5.2 Recovery figures
+
+veg_recovery_fig <- function(response, response_title){
+  ggplot(delta_veg %>%
+           filter(vegGroup != "TOTAL"),
+         aes(location, get(response),
+             fill = vegGroup)) +
+    geom_col() +
+    geom_hline(yintercept = 0) +
+    # Label the bars
+    #geom_text(
+    #  aes(label = #pool_pos),
+    #        ifelse(abs(carbon) > 1, pool_pos, "")),
+    #  position = position_stack(vjust = 0.5),
+    #  size = 2.5,
+    #  colour = "white") +
+    
+    scale_fill_manual(values = c("#7A6F60", "#2E7D32", "#A5D6A7", "#D4A373")) +
+    labs(#x = "Location\n\u2192 Increasing site-averaged annual heat-moisture index (AHM) \u2192",
+      x = "Location<br><span style='font-size:9pt;'>
+          Increasing site-averaged annual heat-moisture index (AHM) &rarr;</span>",
+      y = response_title,
+      fill = "Vegetation group") +
+    theme_MTPemm(base_size = 12) +
+    theme(
+      legend.position = "right",
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
+      axis.title = ggtext::element_markdown()
+    ) + 
+    facet_grid(~ treatment)
+}
+
+veg_recovery_fig("shannon", "Shannon's diversity index (ΔH yr<sup>-1</sup>)")  
+ggsave("recovery_shannon.jpeg", 
+       scale = 1.25,
+       path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg")
+
+veg_recovery_fig("richness", "Species richness change (Δspp yr<sup>-1</sup>)")  
+ggsave("recovery_richness.jpeg", 
+       scale = 1.25,
+       path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg")
+
+veg_recovery_fig("total_pct", "Percent cover change yr<sup>-1</sup>")  
+ggsave("recovery_pctCov.jpeg", 
+       scale = 1.25,
+       path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg")
+
+
+# 6. Missing data overview fig  ------------------------------------------------
 
     ggplot(veg %>%
              mutate(treatment = fct_relevel(treatment, 
