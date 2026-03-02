@@ -352,4 +352,4 @@ veg_long <- group_calcs %>%
               select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
-rm(NAR.2502002, group_calcs, total_calcs, pre_logging)
+rm(NAR.2502002, pre_logging)

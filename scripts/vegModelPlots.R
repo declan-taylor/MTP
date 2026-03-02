@@ -6,24 +6,50 @@
 
 
 
-# 1. Load packages -------------------------------------------------------------
+# 1. Setup -------------------------------------------------------------
 library(tidyverse)
-library(ggplot2)
 library(broom.mixed)
 library(patchwork)
 library(emmeans)
 library(dotwhisker)
-library(viridis)
 
-## 1.1 Load data ----
+## 1.1 Universal serif font theme
+theme_MTPemm <- function(base_size = 13, base_family = "Times") {
+  theme(
+    panel.background = element_rect(fill = "white", colour = "black", linewidth = 0.75),
+    panel.grid.major = element_line(colour = "gray60", linewidth = 0.05),
+    panel.grid.minor = element_blank(),
+    axis.text  = element_text(size = base_size - 2, family = base_family),
+    axis.title = element_text(size = base_size, family = base_family),
+    text       = element_text(family = base_family)
+  )
+}
+
+## 1.2 Colours for the 4 treatments
+scale_trt <- function(scale = c("colour", "fill")) {
+  
+  values <- c("#00C48A","#0057FF","#FF8C00","#9C27B0")
+  #values <- c("lightgreen", "#5DA5DA", "#C98C1D", "#4B1D5A", "#1B7F5A")
+  
+  out <- list()
+  
+  if ("colour" %in% scale) {out <- c(out, scale_color_manual(name = "treatment",
+                                                             values = values))}
+  if ("fill" %in% scale) {out <- c(out, scale_fill_manual(name = "treatment",
+                                                          values = values))}
+  
+  out
+}
+
+## 1.3 Load data ----
 
 # rm(list = ls()) # optionallly, clear global environment.
 # source("./scripts/vegModels.R")
 
-shannonModels <- mget(modelList)
+#shannonModels <- mget(modelList)
 
 
-# 2. Model plot functions ------------------------------------------------------
+# 2. Veg model figs ------------------------------------------------------
 #'  Something along the lines of: 
 #'  
 #'  `plot_means_bars(tree.richness) + 
@@ -32,7 +58,7 @@ shannonModels <- mget(modelList)
 #'  
 #'  will work well for laying out this plot as it is intended.
 
-## 2.1 model means plot  ----------
+## 2.1 veg plot funtions  ----------
 
 plot_means <- function(model, fig_letter = NULL){
   
@@ -40,21 +66,21 @@ plot_means <- function(model, fig_letter = NULL){
     fig_letter <- paste0(fig_letter, ". ")
   }
   
-  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", 
-                          deparse(substitute(model))
-  ))
+  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", model))
   
-  responseVar <- sub("(.*\\.)", "", deparse(substitute(model)))
+  responseVar <- sub("(.*\\.)", "", model)
   
-  emm <- emmeans(model, ~ treatment,
+  emm <- emmeans(get(model), ~ treatment,
                  type = "response",
                  mode = "latent")
   
-  emm_df <- as.data.frame(emm) %>% # Convert emmeans to a data frame for plotting
+  # Universalizing CI nomenclature across model types
+  emm_df <- as.data.frame(emm) %>% 
     rename_with(~ "lower", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
     rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>%
-    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response")))
+    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response", "rate")))
   
+  # Get em_pairs for computing p-values - WOULD CONTRASTS OR SOME OTHER INTERACTION-ROBUST TOOL BE BETTER?
   emm_pairs <- pairs(emm) %>% 
     as.data.frame() %>%
     separate(contrast, into = c("group1", "group2"), sep = c(" - | \\/ ")) |>
@@ -92,7 +118,7 @@ plot_means <- function(model, fig_letter = NULL){
     #                   y.position = "y.position",
     #                   tip.length = 0.01) +
     
-    scale_color_manual(values = c("#A8E6A3", "#6BBF59", "#3E8E3A", "#556B2F", "#1B5E20")) +
+    scale_trt("colour") +
     
     # Flip coordinates for vertical layout
     coord_flip() +
@@ -102,34 +128,21 @@ plot_means <- function(model, fig_letter = NULL){
     scale_y_discrete(guide = guide_axis(angle = 30)) +
     ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
     
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(), # Remove grid lines
-      axis.line = element_blank(),  # Lines on bottom and left
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.left = element_line(colour = "black"),
-      #axis.title.x = element_text(margin = margin(t = 20)),
-      
-      plot.title = element_text(face = "bold"),
-      legend.position = "none"
-    )
+    theme_MTPemm()
 }
 
-## 2.2 model estimates plot  ----------
 
 plot_estimates <- function(model){
-  
-  expon <- family(model)$link != "identity"
+
+  expon <- family(get(model))$link != "identity"
   
   xint <- if (expon) 1 else 0
   
-  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", 
-                          deparse(substitute(model))
-  ))
+  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", model))
   
-  responseVar <- sub("(.*\\.)", "", deparse(substitute(model)))
+  responseVar <- sub("(.*\\.)", "", model)
   
-  tidy_mod <- tidy(model, effects = "fixed",
+  tidy_mod <- tidy(get(model), effects = "fixed",
                    conf.int = TRUE, 
                    exponentiate = expon) |>
     filter(term != "(Intercept)") |>
@@ -157,138 +170,42 @@ plot_estimates <- function(model){
     geom_vline(aes(xintercept = xint),
                linetype = 3,
                width = 0.8) +
-    scale_y_discrete(position = "right") +
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(),
-      axis.line = element_blank(),
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.right = element_line(colour = "black"),
-      axis.title.y = element_text(margin = margin(l = 10)),
-      
-      panel.border = element_blank(),
-      legend.position = "none"
-    ) +
+    scale_y_discrete(position = "right",
+                     expand = expansion(add = c(0.5, 1.1))) +
+    theme_MTPemm() +
     labs(y = "Model Term") +
-    (if (expon) labs(x = "Incident Response Ratio") else labs(x = "β coefficient"))
-}
-
-## 2.3 vegGroup model plot  ------------
-
-
-plot_vegGroupMod <- function(model){ # All expect zero inflation log-scale models.
-  
-  # 2.3.1: Input data ---------------------------------------------------------
-  
-
-  responseVar <- sub("(.*\\.)", "", deparse(substitute(model))) # extract response variable
-  
-  # Prepare tidy coefficients.
-  tidy_mod <- tidy(model, effects = "fixed",
-                   conf.int = TRUE, 
-                   component = "cond",
-                   exponentiate = TRUE) |>
-    filter(term != "(Intercept)") |>
-    mutate(model = paste(responseVar),
-           sig = case_when(
-             p.value < 0.001 ~ "***",
-             p.value < 0.01  ~ "**",
-             p.value < 0.05  ~ "*",
-             TRUE            ~ ""
-           ),
-           estimate_label = paste(round(estimate, 2), sig))
-  
-  # Prepare emmeans model means.
-  emm_treatment <- emmeans(model, ~ treatment,
-                           type = "response",
-                           mode = "latent")
-  emm_treatment_df <- as.data.frame(emm) %>% # Convert emmeans to a data frame for plotting
-    rename_with(~ "lower", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
-    rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>%
-    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response")))
-  
-  emm_treatment_vegGroup <- emmeans(vegGroup.richness, ~ relevel(vegGroup, ref = "TREE"), data = veg_long)
-  
-  pairs(emm0, by = "vegGroup", type = "response")
-  # 2.3.2: Model means ---------------------------------------------------------
-  
-  ggplot() +
-    # Plot modelled means with CIs
-    geom_pointrange(data = emm_df,
-                    aes(x = emmean, 
-                        y = treatment, 
-                        xmin = lower, 
-                        xmax = upper,
-                        colour = treatment),
-                    position = position_dodge(width = 0.5),
-                    size = 1.2) +
-    
-    # Add raw data points
-    geom_jitter(data = get(responseVar), 
-                aes(x = get(vegGroup), 
-                    y = treatment,
-                    colour = treatment),
-                width = 0,
-                height = 0.1,
-                alpha = 0.5) +
-    
-    # Annotate p-values
-    #stat_pvalue_manual(emm_pairs,
-    #                  label = "p.value",
-    #                   xmin = "group1",
-    #                   xmax = "group2",
-    #                   y.position = "y.position",
-    #                   tip.length = 0.01) +
-    
-    scale_color_manual(values = c("#A8E6A3", "#6BBF59", "#3E8E3A", "#556B2F", "#1B5E20")) +
-    
-    # Flip coordinates for vertical layout
-    coord_flip() +
-    
-    # Labels
-    labs(x = paste(tools::toTitleCase(responseVar)), y = "Treatment") +
-    ggtitle(paste(vegGroup, toupper(responseVar))) +
-    
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(), # Remove grid lines
-      axis.line = element_blank(),  # Lines on bottom and left
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.left = element_line(colour = "black"),
-      
-      plot.title = element_text(face = "bold"),
-      legend.position = "none"
-    )
-  
-  # 2.3.3 dotwhisker estimates  ------------------------------------------------
-  
-  dwplot(tidy_mod,
-         dot_args = list(size = 3)) +  # makes the CI lines thicker 
-    # Add estimate labels beside the dots
-    geom_text(data = tidy_mod,
-              aes(x = estimate, y = term, label = estimate_label),
-              vjust = ifelse(tidy_mod$estimate > 0, 
-                             -1.3, 1.3),  # adjust based on sign
-              size = 3.5) +
-    geom_vline(aes(xintercept = 1),
-               linetype = 3,
-               width = 0.8) +
-    scale_y_discrete(position = "right") +
-    theme_minimal() +
-    theme(
-      panel.grid = element_blank(),
-      axis.line = element_blank(),
-      axis.line.x.bottom = element_line(colour = "black"),
-      axis.line.y.right = element_line(colour = "black"),
-      panel.border = element_blank(),
-      legend.position = "none"
-    ) +
-    labs(x = "β coefficient", y = "Model Term")
-
+    (if (expon) labs(x = "standardized β coefficient") else labs(x = "standardized β coefficient"))
 }
 
 
-## 2.4 Pairwise p-value plot -----
+## 2.2 figure assembly ----
+
+means_coeffs_compound <- function(veg.group){
+  
+  plot_means(paste0(veg.group, ".shannon"), "A") + theme(axis.title.x = element_blank(),
+                                                         legend.position = "none") +
+    plot_estimates(paste0(veg.group, ".shannon")) + theme(axis.title.x = element_blank()) + 
+    plot_means(paste0(veg.group, ".richness"), "B") + theme(axis.title.x = element_blank(),
+                                                            legend.position = "left") +  
+    plot_estimates(paste0(veg.group, ".richness")) + theme(axis.title.x = element_blank()) + 
+    plot_means(paste0(veg.group, ".pctCov"), "C") + labs(x = "Percent Cover") + theme(legend.position = "none") +
+    plot_estimates(paste0(veg.group, ".pctCov")) +
+    plot_layout(ncol = 2)
+  
+  ggsave(paste0(veg.group, "_coeffs", ".jpg"), 
+         height = 3000, width = 2300, unit = "px", scale = 1.8,
+         path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg/model_coefficients"
+         )
+}  
+  
+means_coeffs_compound("total")
+means_coeffs_compound("tree")
+means_coeffs_compound("herb")
+means_coeffs_compound("shrub")
+means_coeffs_compound("bryoid")
+
+
+# 3. Pairwise p-value plot -----
 #' Currently designed for all veg models, with shannon on the left and richness
 #' on the right. WIll requrie substantive change to do other ways.
 #' 
@@ -332,9 +249,7 @@ plot_pwpp <- function(model, x_lab = NULL){
 
 
 
-# 3. Interaction plots ---------------------------------------------------------
-
-# 3.1 --------
+# 4. Interaction plots ---------------------------------------------------------
 
 plot_interaction <- function(model, meas_seq = FALSE){
   

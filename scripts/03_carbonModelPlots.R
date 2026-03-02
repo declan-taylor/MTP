@@ -418,9 +418,9 @@ emm_compound <- function(model, c_pool, y_cap = NULL){
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/interaction_plots")
 }
 
-# y-caps: dead_trees = 85 crops outlier point, live.trees = 350, above.total = 220 caps error bar
+# y-caps: dead_trees = 85 crops outlier point, live.trees = 350, above.total = 220 caps error bar, roots = 80
 
-emm_compound(above.total, "Total Aboveground C", y_cap = 220)
+emm_compound(total, "Total Ecosystem C", y_cap = NULL)
 
 ## 2. emmeans with coeffs ------------------------------------------------------
 means_coeffs_compound <- function(model, c_pool){
@@ -437,5 +437,5 @@ means_coeffs_compound <- function(model, c_pool){
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/model_coefficients")
 }
 
-means_coeffs_compound(above.total, "Aboveground C")
+means_coeffs_compound(soil.min, "Mineral Soil C")
 

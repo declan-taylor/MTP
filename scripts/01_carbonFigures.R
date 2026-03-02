@@ -70,7 +70,7 @@ figC <- groupedC |> pivot_longer(cols = roots:dead_trees,   # all your carbon co
     #' as an annualized subtraction, resistant to small changes in small pools yr 3 - yr 1. Divided by Δy.
     #' In these scenarios, we will need to again drop the controls because there is no year 1.
 
-### 1.3.1 groupedC recovery ------
+### 1.4.1 groupedC recovery ------
 # For aggregated carbon pools in fig 3.1 below.
 
 deltaC <- 
@@ -124,7 +124,7 @@ deltaC <-
             .by = c(location, treatment, c_pool, pool_pos))
 
 
-### 1.3.2 carbon recovery -----
+### 1.4.2 carbon recovery -----
 # For unaggregated figures
 
 delta_carbon <- 
