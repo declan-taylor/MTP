@@ -6,14 +6,36 @@
 #' @Date 02 April 2024
 
 
-# 1. Load packages -------------------------------------------------------------
+# 1. Setup ---------------------------------------------------------------------
 library(tidyverse)
 library(patchwork)
+
+theme_MTPemm <- function(base_size = 15, base_family = "Times New Roman") {
+  theme(
+    panel.background = element_rect(fill = "white", colour = "black", linewidth = 0.75),
+    panel.grid.major = element_line(colour = "gray60", linewidth = 0.05),
+    panel.grid.minor = element_blank(),
+    axis.text  = element_text(size = base_size, family = base_family),
+    axis.title = element_text(size = base_size, family = base_family),
+    text       = element_text(family = base_family)
+  )
+}
+
+borderless_themeMTP <- function(base_size = 15, base_family = "Times New Roman") {
+  theme_classic() +
+    theme(
+      panel.grid.major = element_line(colour = "gray60", linewidth = 0.05),
+      panel.grid.minor = element_blank(),
+      axis.text  = element_text(size = base_size, family = base_family),
+      axis.title = element_text(size = base_size, family = base_family),
+      text       = element_text(family = base_family)
+    )
+}
+
 
 ## 1.1 Load data ---------------------------------------------------------------
 # we would want to run at least vegData and vegAnalysis
 
-# 2. Data figures --------------------------------------------------------------
 #' We need to modify the veg_fig dataframe a lilttle bit to add in some indicies 
 #' that will spread the data more nicely.
 
@@ -34,6 +56,17 @@ veg_fig <- veg %>%
   mutate(harvest = fct_reorder(harvest, as.numeric(meas_seq))) %>%
   # Drop germinants
   filter(vegGroup != "GERMINANT")
+
+# Second iteration, so far only used on the shannon/richness - v - location.
+figC <- group_calcs %>%
+  mutate(meas_seq = as.numeric(meas_seq),
+         year = fct_reorder(year, meas_seq)) %>%
+  summarise(richness = mean(richness, na.rm = TRUE),
+            shannon = mean(shannon, na.rm = TRUE),
+            total_pct = mean(total_pct, na.rm = TRUE),
+            .by = c(treatment, year, meas_seq, vegGroup))
+
+# 2. Richness / pctCov figures --------------------------------------------------------------
 
 ## 2.1 Richness v. retention ----
 
@@ -87,7 +120,7 @@ pct_v_ret <-
       theme(axis.text.x = element_text(angle = 45, hjust = 1),
             axis.title.x = element_text(vjust = -0.5))
 
-## 2.3 Richness vs location ----
+## 2.3 Richness v. location ----
 
 rich_v_loc <- 
     ggplot(data = veg_fig %>%
@@ -108,7 +141,7 @@ rich_v_loc <-
             axis.title.x = element_text(vjust = -0.5),
             axis.title = ggtext::element_markdown())
 
-## 2.4 Percent cover vs location ----
+## 2.4 Percent cover v. location ----
 
 pct_v_loc <-     
     ggplot(veg_fig %>%
@@ -132,6 +165,35 @@ pct_v_loc <-
       facet_grid(~ harvest) +
       theme(axis.text.x = element_text(angle = 45, hjust = 1),
             axis.title = ggtext::element_markdown())
+
+## 2.5 richness v. treatment ----
+
+#rich_v_treat <- 
+  ggplot(figC,
+         aes(treatment, richness,
+             fill = vegGroup)) +
+  geom_col() +
+  geom_text(data = figC %>%
+              summarise(tot_richness = sum(richness, na.rm = TRUE),
+                        .by = c(treatment, year, meas_seq)),
+            aes(treatment, tot_richness, 
+                label = round(tot_richness, 1)),
+            vjust = -0.4,
+            size = 10,
+            size.unit = "pt",
+            inherit.aes = FALSE) +
+  scale_fill_viridis_d(option = "cividis") +
+  labs(x = "year retention",
+       y = "Species richness",
+       fill = "Vegetation group") +
+  borderless_themeMTP(12, base_family = "helvetica") +
+  theme(
+    legend.position = "right",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.title = ggtext::element_markdown()
+    
+  ) + 
+  facet_grid( ~ year)
     
 # 3. Shannon figures -----------------------------------------------------------
 
@@ -216,6 +278,54 @@ shan_v_ret <-
       theme(axis.text.x = element_text(angle = 45, hjust = 1),
             axis.title.x = element_text(vjust = -0.5))
 
+
+## 3.3 shannon v. location ----
+
+tot_shan <-  figC %>%
+  summarise(tot_shannon = sum(shannon, na.rm = TRUE),
+            .by = c(treatment, year, meas_seq)) %>%
+  left_join(
+    # Get total shannon values averaged across treatment-years
+    total_calcs %>%
+      mutate(meas_seq = as.numeric(meas_seq)) %>%
+      summarise(shannon = mean(shannon),
+                .by = c(treatment, year, meas_seq)),
+    # Join on the treatment years to the shannon-sum data
+    by = c("treatment", "year", "meas_seq")
+  )
+
+# shan_v_loc <- 
+  ggplot(figC) +
+  geom_col(aes(treatment, shannon,
+               fill = vegGroup)) +
+  geom_errorbar(data = tot_shan,
+                aes(x = treatment,
+                    ymin = shannon, 
+                    ymax = shannon), 
+                width = 0.89, 
+                color = "red", 
+                size = 1.5) +
+  geom_text(data = tot_shan,
+            aes(treatment, shannon + 0.08, 
+                label = round(shannon, 1)),
+            colour = "red",
+            vjust = -0.4,
+            size = 10,
+            fontface = "bold",
+            size.unit = "pt",
+            inherit.aes = FALSE) +
+  scale_fill_viridis_d(option = "cividis") +
+  labs(x = "year retention",
+       y = "Shannon diversity (H)",
+       fill = "Vegetation group") +
+  borderless_themeMTP(12, base_family = "helvetica") +
+  theme(
+    legend.position = "right",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    axis.title = ggtext::element_markdown()
+  ) + 
+  facet_grid( ~ year)
+
 # 4. Figs to print  -------------------------------------------------------------
 
 ## 4.1 Retention ----
@@ -297,7 +407,7 @@ veg_recovery_fig <- function(response, response_title){
     scale_fill_manual(values = c("#7A6F60", "#2E7D32", "#A5D6A7", "#D4A373")) +
     labs(#x = "Location\n\u2192 Increasing site-averaged annual heat-moisture index (AHM) \u2192",
       x = "Location<br><span style='font-size:9pt;'>
-          Increasing site-averaged annual heat-moisture index (AHM) &rarr;</span>",
+          Decreasing aridity (site-averaged annual heat-moisture index; AHM) &rarr;</span>",
       y = response_title,
       fill = "Vegetation group") +
     theme_MTPemm(base_size = 12) +
@@ -325,7 +435,78 @@ ggsave("recovery_pctCov.jpeg",
        path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg")
 
 
-# 6. Missing data overview fig  ------------------------------------------------
+# 6. Veg composition change  ---------------------------------------------------
+
+spp_comp <- veg |> 
+  filter(EC_id != "A" & EC_id != "B1" & vegGroup != "GERMINANT" #& vegGroup != "TREE"
+         ) |>
+  # Sum percent cover when the same species reoccurs across multiple EC levels
+  reframe(ec_spp_pct = sum(ec_spp_pct),
+          .by = c(location, treatment, retention, NFI_id, meas_seq, year, vegGroup, spp)) |>
+  add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
+          vegGroup = factor(c("BRYOID", "SHRUB", "HERB")), spp = NA, ec_spp_pct = 0) |>
+  # Add aridity data and replicate number
+  left_join(climateNFI %>%
+              select(NFI_id, treatment, AHM, replicate),
+            by = c("NFI_id", "treatment")) |>
+  
+  # Add vegetation characteristics
+  left_join(
+    read_csv("./data/vegetation/veg_characteristics.csv") |>
+      mutate(spp = case_when(
+           grepl("POA.*", spp) ~ sub("^(.{3})(.*)$", "\\1 \\2", spp),
+           .default = sub("^(.{4})(.*)$", "\\1 \\2", spp)
+         )),
+    by = c("spp", "vegGroup")
+  ) |>
+  mutate(characteristic = case_when(
+    invasive == 1 ~ "invasive",
+    disturbance_preferred == 1 ~ "disturbance_preferred",
+    disturbance == 1 ~ "disturbance",
+    shade == 1 ~ "shade_pref",
+    .default = "none"
+  )) |>
+  
+  # Relative abundance = pctCov_sppA / totalPctCov by NFI & meas_seq (each plot-year combination)
+  group_by(treatment, year, vegGroup) |>
+  mutate(
+    total_pct = sum(ec_spp_pct, na.rm = TRUE),
+    rel_abn = ec_spp_pct / total_pct
+  ) |>
+  ungroup()
+
+
+
+# factor by year, x-axis is AHM, and the bars are species percent cover colour coded by the tags we've created. could do relative abundance and absolute abundance.
+# could repeat this and qualify by vegetation group
+
+
+
+ggplot(spp_comp,
+       aes(x = year,
+           y = rel_abn,
+           fill = characteristic)) +
+  geom_col() +
+  
+  scale_fill_manual(values = c("#F7A531", "#F9C03F", "#D55E00", "#8FBF8A", "#107F69"),
+                      labels = c("disturbance-prefrence","disturbance-compatible", "invasive", "generalist", "shade-preferring")) +
+  scale_x_discrete(guide = guide_axis(angle = 20)) +
+  
+  labs(x = "Measurement year",
+       y = "Relative abundance",
+       fill = "Plant habitat characteristic") +
+  
+  facet_grid(. #factor(vegGroup, levels = c("SHRUB", "HERB", "BRYOID")) 
+             ~ treatment) +
+  
+  theme_MTPemm(12) +
+  theme(strip.text = element_text(face = "bold"),,
+        panel.border = element_rect(color = "gray45", fill = NA, size = 1),
+        strip.background = element_rect(color = "gray45", fill = "grey98", size = 1))
+
+
+
+# 7. Missing data overview fig  ------------------------------------------------
 
     ggplot(veg %>%
              mutate(treatment = fct_relevel(treatment, 

@@ -75,15 +75,18 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
          
          # Fixing the veg groups where species are assigned more than one.
          vegGroup = case_when(
-           spp == "TORT RUR" ~ "BRYOID",
-           spp == "RUBU URS" ~ "SHRUB",
+           spp == "LARI OCC" ~ "TREE",
            spp == "ABIE GRA" ~ "TREE",
+           spp == "TORT RUR" ~ "BRYOID",
+           spp == "PTIL CRI" ~ "BRYOID",
+           spp == "CAMP ROT" ~ "BRYOID",
+           spp == "RUBU URS" ~ "SHRUB",
            spp == "VACC SCO" ~ "SHRUB",
-           spp == "SANG CAN" ~ "HERB",
+           spp == "VACC CAE" ~ "SHRUB",
            spp == "JUNI SCO" ~ "SHRUB",
+           spp == "SANG CAN" ~ "HERB",
            spp == "LYCO ANN" ~ "HERB",
            spp == "ORTH SEC" ~ "HERB",
-           
            .default = vegGroup)
          ) %>%
   
@@ -128,6 +131,9 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
     
     # Remove RF replicate 4
     !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020)),
+    
+    # Droppipng germinants
+    !(vegGroup == "GERMINANT"),
     
     # Remove outlier bryoid from PH 2507003
     !(meas_seq == 1 & NFI_id == 2507003 & spp == "PLEU SCH" & ec_spp_pct == 85),
@@ -216,7 +222,7 @@ NAR.2502002 <-
   group_calcs %>%
   filter(NFI_id == 2502002, meas_seq == 1) %>%
   add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
-          vegGroup = factor(c("TOTAL", "BRYOID", "SHRUB", "HERB", "TREE", "GERMINANT")), total_pct = 0, richness = 0, shannon = 0)
+          vegGroup = factor(c("TOTAL", "BRYOID", "SHRUB", "HERB", "TREE")), total_pct = 0, richness = 0, shannon = 0)
 
 # Creating pre-logging data
 pre_logging <- bind_rows(
@@ -333,8 +339,7 @@ veg_long <- group_calcs %>%
   ungroup() %>%
   add_row(filter(NAR.2502002, vegGroup != "TOTAL")) %>% # 2502002 has nothing alive
   # Drop pre-logging
-  filter(meas_seq != 0,
-         vegGroup != "GERMINANT") %>%
+  filter(meas_seq != 0) %>%
   # Add pre-logging back in as it's own column
   left_join(pre_logging %>%
               select(-c(retention, meas_seq, year, total_pct)) %>%

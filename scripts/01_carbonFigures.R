@@ -14,6 +14,17 @@ theme_MTPemm <- function(base_size = 15, base_family = "Times New Roman") {
   )
 }
 
+borderless_themeMTP <- function(base_size = 15, base_family = "Times New Roman") {
+  theme_classic() +
+  theme(
+    panel.grid.major = element_line(colour = "gray60", linewidth = 0.05),
+    panel.grid.minor = element_blank(),
+    axis.text  = element_text(size = base_size, family = base_family),
+    axis.title = element_text(size = base_size, family = base_family),
+    text       = element_text(family = base_family)
+  )
+}
+
 ## Distinct colour function --------
 scale_C_distinct <- function(scale = c("colour", "fill"), palette = 7, update_legend = TRUE) {
   
@@ -50,7 +61,9 @@ scale_C_distinct <- function(scale = c("colour", "fill"), palette = 7, update_le
 }
 
 ## 1.3 Grouped long dataframe -------
-figC <- groupedC |> pivot_longer(cols = roots:dead_trees,   # all your carbon columns
+figC <- groupedC |> 
+  filter(!(meas_seq == 1 & treatment == "control")) |>
+  pivot_longer(cols = roots:dead_trees,   # all your carbon columns
                                  names_to = "c_pool",
                                  values_to = "carbon") |>
   
@@ -64,6 +77,18 @@ figC <- groupedC |> pivot_longer(cols = roots:dead_trees,   # all your carbon co
                       "dead_trees" = 7)[c_pool],
          # Reorder the locations by aridity.
          location = fct_reorder(location, AHM, .desc = TRUE))
+
+
+### 1.3.1 total carbon values---------
+# to place above the bars on figures.
+
+tot_by_trt <- figC %>%
+  mutate(meas_seq = as.numeric(meas_seq),
+         year = fct_reorder(year, meas_seq)) %>%
+  summarise(carbon = mean(carbon, na.rm = TRUE),
+            .by = c(treatment, year, meas_seq, c_pool, pool_pos)) %>%
+  summarise(total_carbon = sum(carbon),
+            .by = c(treatment, year))
 
 
 ## 1.4 Calculate Recovery ------
@@ -227,23 +252,31 @@ c_v_loc <-
 c_v_treat <- 
   ggplot(figC %>%
            # Order sites by AHM
-           mutate(c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
+           mutate(meas_seq = as.numeric(meas_seq),
+                  c_pool = fct_reorder(c_pool, pool_pos, .desc = TRUE),
                   year = fct_reorder(year, meas_seq)) %>%
-           summarise(carbon = mean(carbon),
+           summarise(carbon = mean(carbon, na.rm = TRUE),
                      AHM = mean(AHM),
                      .by = c(treatment, year, meas_seq, c_pool, pool_pos)),
          aes(treatment,carbon,
              fill = c_pool)) +
   geom_col() +
+  geom_text(data = tot_by_trt,
+            aes(treatment, total_carbon, label = round(total_carbon, 1)),
+            vjust = -0.4,
+            size = 10,
+            size.unit = "pt",
+            inherit.aes = FALSE) +
   scale_fill_viridis_d(option = "cividis") +
   labs(x = "year retention",
        y = "Carbon (Mg/ha)",
        fill = "Carbon Pool") +
-  theme_MTPemm(base_size = 12) +
+  borderless_themeMTP(12, base_family = "helvetica") +
   theme(
     legend.position = "right",
     axis.text.x = element_text(angle = 45, hjust = 1),
     axis.title = ggtext::element_markdown()
+    
   ) + 
   facet_grid( ~ year)
 
@@ -254,7 +287,8 @@ rm_x_text = theme(axis.title.x=element_blank(),
                   axis.ticks.x=element_blank())
 rm_fct_labs = theme(strip.text = element_blank())
 
-## 3.1 Retention ----
+
+## 2.3 Retention layout ----
 
 (pct_v_loc + guides(fill="none") + rm_x_text) + 
   (rich_v_loc + rm_x_text + rm_fct_labs) + 
@@ -262,7 +296,7 @@ rm_fct_labs = theme(strip.text = element_blank())
   (c_v_treat + rm_fct_labs) + 
   plot_layout(ncol = 1)
 
-## 3.2 Location ----
+## 2.4 Location layout ----
 
 (pct_v_loc + guides(fill="none") + rm_x_text) + 
   (rich_v_loc + rm_x_text + rm_fct_labs) + 
