@@ -1,0 +1,53 @@
+---
+title: "model_output_tables"
+author: "Declan Taylor"
+output:
+  html_document:
+    df_print: paged
+  word_document: default
+---
+```{r setup, include=FALSE}
+library(here)
+here::i_am("scripts/analysis/05_model_output_tables.rmd")
+knitr::opts_knit$set(root.dir = here())
+```
+
+```{r load_data, include=FALSE}
+library(sjPlot)
+source(here("scripts/analysis/00_helper_functions.R"))
+source(here("scripts/analysis/04_models.R"))
+```
+
+# Carbon models
+
+```{r carbon, echo=FALSE}
+tab_model(totalC, above.total, below.total,
+          show.zeroinf = FALSE)
+
+tab_model(above.total, live.trees, dead.trees, understory, debris,
+          show.zeroinf = FALSE)
+
+tab_model(below.total, roots, ff, soil.min,
+          show.zeroinf = FALSE)
+```
+
+# Veg (shannon) models
+
+```{r shannon, echo=FALSE}
+tab_model(total.shannon, tree.shannon, shrub.shannon, herb.shannon, bryoid.shannon, understory.shannon,
+          show.zeroinf = FALSE)
+```
+
+# Veg (richness) models
+
+```{r richness, echo=FALSE}
+tab_model(total.richness, tree.richness, shrub.richness, herb.richness, bryoid.richness, understory.richness,
+          show.zeroinf = FALSE)
+```
+
+# Veg (abundance) models
+
+```{r abundance, echo=FALSE}
+tab_model(total.pctCov, tree.pctCov, shrub.pctCov, herb.pctCov, bryoid.pctCov, understory.pctCov
+          show.zeroinf = FALSE)
+```

@@ -1,0 +1,114 @@
+<!--begin.rcode setup, include=FALSE
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+
+library(here)
+here::i_am("scripts/analysis/06_emm_contrasts.Rhtml")
+knitr::opts_knit$set(root.dir = here())
+end.rcode-->
+
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 960px;
+    margin: 40px auto;
+    padding: 0 24px;
+    color: #222;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3 {
+    font-weight: 600;
+    color: #111;
+    border-bottom: 1px solid #e5e5e5;
+    padding-bottom: 6px;
+  }
+
+  h1 { font-size: 1.8em; }
+  h2 { font-size: 1.4em; }
+  h3 { font-size: 1.1em; margin-top: 2em; }
+</style>
+
+<html>
+
+<head>
+<title>Model tables</title>
+</head>
+
+<body>
+
+<p>Below are all of the estimated marginal means (emmeans) tables for the generalized linear mixed models. This same document is in the Google Drive as both an HTML and Word Doc. For copying/pasting tables into other places, opening the HTML in your browser will provide the cleanest formatting. </p>
+
+<h2>
+Treatment x year interaction tables
+</h2>
+
+<p> Estimated marginal model means, 95% CIs, and contrasts for a model-predicted response variable at each treatment and year. Response variables are carbon (Mg ha⁻¹), Shannon diversity (H′), species richness (count), and abundance (percent cover).</br>
+
+First table: model means at each year/treatment, with significant differences between years </br>
+
+Second table: significant differences between treatments, for each year.</p>
+
+<!--begin.rcode results="asis" 
+
+source(here("scripts/analysis/00_helper_functions.R"))
+source(here("scripts/analysis/04_models.R"))
+
+modelList <- list("Total ecosystem carbon" = totalC, 
+               "Total aboveground carbon" = above.total, 
+               "Live tree carbon" = live.trees, 
+               "Dead tree carbon" = dead.trees, 
+               "Total understory carbon" = understory, 
+               "Debris carbon" = debris, 
+               "Total belowground carbon" = below.total, 
+               "Root carbon" = roots, 
+               "Forest floor carbon" = ff, 
+               "Mineral soil (0-15cm) carbon" = soil.min, 
+               "Shannon, all species" = total.shannon, 
+               "Tree shannon" = tree.shannon, 
+               "Shrub shannon" = shrub.shannon, 
+               "Herb shannon" = herb.shannon, 
+               "Bryoid shannon" = bryoid.shannon, 
+               "Understory shannon" = understory.shannon,
+               "Richness, all species" = total.richness, 
+               "Tree richness" = tree.richness, 
+               "Shrub richness" = shrub.richness, 
+               "Herb richness" = herb.richness, 
+               "Bryoid richness" = bryoid.richness,
+               "Understory richness" = understory.richness,
+               "Abundance (percent cover), all species" = total.pctCov, 
+               "Tree abundance (percent cover)" = tree.pctCov, 
+               "Shrub abundance (percent cover)" = shrub.pctCov, 
+               "Herb abundance (percent cover)" = herb.pctCov, 
+               "Bryoid abundance (percent cover)" = bryoid.pctCov,
+               "Understory abundance (percent cover)" = understory.pctCov)
+
+for (i in seq_along(modelList)) {
+  cat(paste0("<h3>", names(modelList)[i], "</h3>\n"))
+  print(emmtable_yr.trt(modelList[[i]], 
+                        spanner = spanner_label(names(modelList)[i])))
+  print(emmtable_trt.yr(modelList[[i]]))
+}
+
+end.rcode-->
+
+<h2>
+AHM x treatment x year interaction tables
+</h2>
+
+<p> Estimated marginal trends, 95% CIs, and contrasts for the slope of model-predicted response variables across AHM, at each treatment and year. Differences are computed as contrasts between AHM slopes between years, for each treatment. </p>
+
+<!--begin.rcode results="asis" 
+
+for (i in seq_along(modelList)) {
+  cat(paste0("<h3>", names(modelList)[i], "</h3>\n"))
+  print(emmtable_yr.trt.ahm(modelList[[i]]))
+}
+
+end.rcode-->
+
+</body>
+</html>
