@@ -43,7 +43,11 @@ veg_2024 <- list.files(path = "./data/vegetation/raw2024",
         TREATMENT = gsub("30RET", "30% retention", TREATMENT),
         TREATMENT = gsub("60RET", "60% retention", TREATMENT),
         TREATMENT = gsub("SEED.*", "seed tree", TREATMENT)) %>%
-  select(-c("SPP_VARIETY"))
+  select(-c("SPP_VARIETY")) %>%
+  mutate(`...6` = case_when(
+    EC_LAYERID %in% c("A", "B1", "B2") ~ "EC2",
+    EC_LAYERID %in% c("C", "D") ~ "EC1"
+  ))
 
 colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
@@ -80,18 +84,10 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
          
          # Fixing the veg groups where species are assigned more than one.
          vegGroup = case_when(
-           spp == "LARI OCC" ~ "TREE",
-           spp == "ABIE GRA" ~ "TREE",
-           spp == "TORT RUR" ~ "BRYOID",
-           spp == "PTIL CRI" ~ "BRYOID",
-           spp == "CAMP ROT" ~ "BRYOID",
-           spp == "RUBU URS" ~ "SHRUB",
-           spp == "VACC SCO" ~ "SHRUB",
-           spp == "VACC CAE" ~ "SHRUB",
-           spp == "JUNI SCO" ~ "SHRUB",
-           spp == "SANG CAN" ~ "HERB",
-           spp == "LYCO ANN" ~ "HERB",
-           spp == "ORTH SEC" ~ "HERB",
+           spp %in% c("LARI OCC", "ABIE GRA") ~ "TREE",
+           spp %in% c("TORT RUR", "PTIL CRI", "CAMP ROT") ~ "BRYOID",
+           spp %in% c("RUBU URS", "VACC SCO", "VACC CAE", "JUNI SCO") ~ "SHRUB",
+           spp %in% c("SANG CAN", "LYCO ANN", "ORTH SEC") ~ "HERB",
            .default = vegGroup)
          ) %>%
   
