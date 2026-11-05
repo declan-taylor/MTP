@@ -1,0 +1,132 @@
+Species Code,Latin Name,English Name,Functional Group
+VACCALA,Vaccinium alaskaense,Alaska blueberry,Shrub
+ABIEAMA,Abies amabilis,Pacific silver fir,Tree
+SPHAGLO,Sphaerophorus globosus,Coral lichen,Lichen
+POLYPIL,Polytrichum piliferum,Bristly haircap moss,Bryophyte
+DICRSCO,Dicranum scoparium,Broom moss,Bryophyte
+HYPOENT,Hypogymnia enteromorpha,Tube lichen,Lichen
+CORNCAN,Cornus canadensis,Bunchberry,Herb
+PLAGPOR,Plagiochila porelloides,Porella liverwort,Bryophyte
+HYPNCIR,Hypnum circinale,Circinate hypnum moss,Bryophyte
+KINDPRA,Kindbergia praelonga,Common feather moss,Bryophyte
+HERBADU,Herbertus aduncus,Hooked Herbertus liverwort,Bryophyte
+ALECSAR,Alectoria sarmentosa,Witch’s hair lichen,Lichen
+BLECSPI,Blechnum spicant,Deer fern,Herb
+CLADSQU,Cladonia squamosa,Dragon horn lichen,Lichen
+DICRFUS,Dicranum fuscescens,Brown fork moss,Bryophyte
+MENZFER,Menziesia ferruginea,False azalea,Shrub
+TIMMAUS,Timmia austriaca,Austrian timmia moss,Bryophyte
+COPTASP,Coptis aspleniifolia,Fernleaf goldthread,Herb
+EPILANG,Epilobium angustifolium,Fireweed,Herb
+RUBUPED,Rubus pedatus,Five-leaved bramble,Herb
+RADUCOM,Radula complanata,Flat Radula liverwort,Bryophyte
+MYLITAY,Mylia taylorii ,Taylor’s mylia liverwort,Bryophyte
+POLYMUN,Polytrichum juniperinum,Juniper haircap moss,Bryophyte
+RHYTLOR,Rhytidiadelphus loreus,Lanky moss,Bryophyte
+RHIZGLA,Rhizomnium glabrescens,Smooth rhizomnium moss,Bryophyte
+LISTCOR,Listera cordata,Heartleaf twayblade,Herb
+LOBAORE,Lobaria oregana,Lettuce lung lichen,Lichen
+POLYGLY,Polypodium glycyrrhiza,Licorice fern,Herb
+CLADMAC,Cladonia macilenta,British soldiers lichen,Lichen
+LEPIREP,Lepidozia reptans,Creeping scalewort,Bryophyte
+USNELON,Usnea longissima,Methuselah’s beard lichen,Lichen
+HYLOSPL,Hylocomium splendens,Stair-step moss,Bryophyte
+LAPSCOM,Lapsana communis,Nipplewort,Herb
+GYMNDRY,Gymnocarpium dryopteris,Oak fern,Herb
+PLATNOR,Platismatia norvegica,Norwegian rag lichen,Lichen
+KINDORE,Kindbergia oregana,Oregon beaked moss,Bryophyte
+VACCOVA,Vaccinium ovalifolium,Oval-leaf blueberry,Shrub
+TAXUBRE,Taxus brevifolia,Pacific yew,Tree
+PLATGLA,Platismatia glauca,Ragged shield lichen,Lichen
+SAMBRAC,Sambucus racemosa,Red elderberry,Shrub
+VACCPAR,Vaccinium parvifolium,Red huckleberry,Shrub
+GAULSHA,Gaultheria shallon,Salal,Shrub
+RUBUSPE,Rubus spectabilis,Salmonberry,Shrub
+PICESIT,Picea sitchensis,Sitka spruce,Tree
+ISOTMYO,Isothecium myosuroides,Cat-tail moss,Bryophyte
+PLAGUND,Plagiothecium undulatum,Waved silk moss,Bryophyte
+DRYOEXP,Dryopteris expansa,Spreading wood fern,Herb
+PLATHER,Platismatia herrei,Herre’s rag lichen,Lichen
+RUBUURS,Rubus ursinus,Trailing blackberry,Shrub
+PORENAV,Porella navicularis,Boat-leaf porella,Bryophyte
+HYPOPHY,Hypogymnia physodes,Hooded tube lichen,Lichen
+LACTMUR,Lactuca muralis,Wall lettuce,Herb
+TSUGHET,Tsuga heterophylla,Western hemlock,Tree
+GOODOBL,Goodyera oblongifolia,Rattlesnake plantain,Herb
+THUJPLI,Thuja plicata,Western redcedar,Tree
+SCAPBOL,Scapania bolanderi,Bolander’s scapania liverwort,Bryophyte
+ABIEGRA,Abies grandis,Grand fir,Tree
+ACERGLA,Acer glabrum,Rocky Mountain maple,Shrub
+ACERGLA_DOU,Acer glabrum var. douglasii,Douglas maple,Shrub
+ADENBIC,Adenocaulon bicolor,Pathfinder,Herb
+ALNUSIT,Alnus sitchensis,Sitka alder,Shrub
+AMELALN,Amelanchier alnifolia,Saskatoon berry,Shrub
+APOCAND,Apocynum androsaemifolium,Spreading dogbane,Herb
+ARALNUD,Aralia nudicaulis,Wild sarsaparilla,Herb
+ARCTUVA,Arctostaphylos uva-ursi,Kinnikinnick,Shrub
+BETUPAP,Betula papyrifera,Paper birch,Tree
+BRYOFUS,Bryoria fuscescens,Horsehair lichen,Lichen
+CALARUB,Calamagrostis rubescens,Pinegrass,Graminoid
+CEANSAN,Ceanothus sanguineus,Redstem ceanothus,Shrub
+CEANVEL,Ceanothus velutinus,Snowbrush ceanothus,Shrub
+CERAPUR,Cerastium purpurascens,Purple chickweed,Herb
+CETRPLA,Cetraria platyphylla,Broadleaf Iceland moss,Lichen
+CHIMUMB,Chimaphila umbellata,Prince’s pine,Herb
+CHRYCHL,Chrysothamnus chilensis,Rabbitbrush,Shrub
+CIRSVUL,Cirsium vulgare,Bull thistle,Herb
+CLADCOR,Cladonia cornuta,Horned lichen,Lichen
+CLADPYX,Cladonia pyxidata,Pebbled pixie-cup lichen,Lichen
+CLADSUL,Cladonia sulphurina,Sulfur pixie-cup lichen,Lichen
+CLINUNI,Clintonia uniflora,Queen’s cup,Herb
+CORYCOR,Corylus cornuta,Beaked hazelnut,Shrub
+DISPHOO,Disporum hookeri,Hooker’s fairy bells,Herb
+FESTOCC,Festuca occidentalis,Western fescue,Graminoid
+GAULOVA,Gaultheria ovatifolia,Western teaberry,Shrub
+HEDWCIL,Hedwigia ciliata,Hedwig’s fringed moss,Bryophyte
+HIERALB,Hieracium albiflorum,White hawkweed,Herb
+HYPNREV,Hypnum revolutum,Revolute hypnum moss,Bryophyte
+LARIOCC,Larix occidentalis,Western larch,Tree
+LETHVUL,Letharia vulpina,Wolf lichen,Lichen
+LINNBOR,Linnaea borealis,Twinflower,Herb
+LONIUTA,Lonicera utahensis,Utah honeysuckle,Shrub
+LYCOCOM,Lycopodium complanatum,Ground cedar,Herb
+MAHOAQU,Mahonia aquifolium,Oregon grape,Shrub
+NEPHRES,Nephroma resupinatum,Kidney lichen,Lichen
+ORTHSEC,Orthotrichum speciosum,Showy bristle moss,Bryophyte
+PACHMYR,Pachistima myrsinites,Oregon boxleaf,Shrub
+PARMHYP,Parmeliopsis hyperopta,Green shield lichen,Lichen
+PARMSUL,Parmelia sulcata,Hammered shield lichen,Lichen
+PELTCAN,Peltigera canina,Dog lichen,Lichen
+PICEENG,Picea engelmannii,Engelmann spruce,Tree
+PICEENG_GLA,Picea engelmannii var. glauca,White spruce,Tree
+PINUCON,Pinus contorta,Lodgepole pine,Tree
+PINUCON_LAT,Pinus contorta var. latifolia,Rocky Mountain lodgepole pine,Tree
+PINUMON,Pinus monticola,Western white pine,Tree
+PLEUSCH,Pleurozium schreberi,Red-stem feather moss,Bryophyte
+POAJUN,Poa juniperina,Juniper bluegrass,Graminoid
+POLYJUN,Polygonum junceum,Rush-like knotweed,Herb
+POPUTRE,Populus tremuloides,Trembling aspen,Tree
+POPUTRI,Populus trichocarpa,Black cottonwood,Tree
+PRUNPEN,Prunus pensylvanica,Pin cherry,Shrub
+PRUNVIR,Prunus virginiana,Chokecherry,Shrub
+PSEUMEN,Pseudotsuga menziesii,Douglas-fir,Tree
+PSEUMEN_GLA,Pseudotsuga menziesii var. glauca,Interior Douglas-fir,Tree
+PTERAQU,Pteridium aquilinum,Bracken fern,Herb
+PYROASA,Pyrola asarifolia,Pink wintergreen,Herb
+RHYTROB,Rhytidiadelphus robustus,Robust step moss,Bryophyte
+RHYTTRI,Rhytidiadelphus triquetrus,Big shaggy moss,Bryophyte
+RIBEVIS,Ribes viscosissimum,Sticky currant,Shrub
+ROSAGYM,Rosa gymnocarpa,Baldhip rose,Shrub
+RUBUIDA,Rubus idaeus,Red raspberry,Shrub
+RUBUPAR,Rubus parviflorus,Thimbleberry,Shrub
+SALIBEB,Salix bebbiana,Bebb willow,Shrub
+SALISIT,Salix sitchensis,Sitka willow,Shrub
+SCHIAPO,Schistidium apocarpum,Common schistidium moss,Bryophyte
+SENEPSE,Senecio pseudaureus,False golden ragwort,Herb
+SHEPCAN,Shepherdia canadensis,Soapberry,Shrub
+SMILRAC,Smilacina racemosa,False Solomon’s seal,Herb
+SORBSCO,Sorbus scopulina,Rocky Mountain mountain ash,Shrub
+SPIRBET,Spiraea betulifolia,Birchleaf spirea,Shrub
+STREROS,Streptopus roseus,Rosy twisted-stalk,Herb
+VACCMEM,Vaccinium membranaceum,Black huckleberry,Shrub
+XANTPAL,Xanthoparmelia spp.,,
