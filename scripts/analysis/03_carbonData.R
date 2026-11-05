@@ -4,10 +4,10 @@ library(here)
 # 1. Load data -----------------------------------------------------------------
 
 # Climate and NFI
-source("./scripts/joining_aridity.R")
+ source("./scripts/analysis/01_joining_aridity.R")
 
 # vegData (to extract canopy cover)
-source("./scripts/vegData.R")
+ source("./scripts/analysis/02_vegData.R")
 
 # Carbon
 carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
@@ -58,8 +58,10 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
     select(-c(soil_min_35, soil_min_55, soil_min_75, soil_min_100)) %>%
   
   mutate(
-    #' Remove the outlier ff from VEN 2509007
+    #' Remove the outlier ff from VEN 2509007, almost certainly measurement error.
     ff = case_when((NFI_id == 2509007 & meas_seq == 2) ~ NA, .default = ff),
+    
+    
     #' Remove the soil data below 15cm in year 1 as it's mostly missing.
     #' DEC 13: commenting this out because I'm dropping everything below 15cm. 
     #' It is unreasonable to model the change when sometimes more mineral soil was 
@@ -95,14 +97,6 @@ carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
   
 # 1.1 Group the carbon data by reservoir ---------------------------------------
 
-# NA management: only situations where there are numbers involved should NA be
-# treated as 0. Helper function to define this:
-
-sum_or_na <- function(...) {
-  x <- c(...)
-  if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
-}
-
 groupedC <- carbon %>%
   
   # Sum the reservoirs
@@ -121,5 +115,3 @@ groupedC <- carbon %>%
   mutate(above_total = sum_or_na(dead_trees, live_trees, understory, debris),
          below_total = sum_or_na(ff, soil_min, roots),
          total = sum_or_na(above_total, below_total))
-
-rm(climateNFI)

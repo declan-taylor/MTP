@@ -9,41 +9,13 @@
 #' @Date 02 April 2024
 
 
-# 1. Load packages -------------------------------------------------------------
+# 1. Load packages and data -------------------------------------------------------------
 
 library(lattice)
 library(glmmTMB)
 library(DHARMa)
 library(emmeans)
 
-## 1.1 Load functions  ----
-## Function from Zuur 2016 to make a plot for examining covariates
-explore_variables <- function(data, response_var_as_string, var_list){
-  Z <- as.vector(as.matrix(data[, var_list]))
-  
-  MyNames <- names(data[, var_list])
-  
-  Y10 <- rep(data[[response_var_as_string]],
-             length(MyNames)) #Setup the data in vector format for the xyplot
-  
-  ID10 <- rep(MyNames, each = length(data[[response_var_as_string]]))
-  
-  xyplot(Y10 ~ Z | ID10, col = 1,
-         strip = function(bg='white',...) strip.default(bg='white',...),
-         scales = list(alternating = T,
-                       x = list(relation = "free"),
-                       y = list(relation = "same")),
-         xlab = "Covariates, RF rep 4 removed",
-         par.strip.text = list(cex = 0.8),
-         ylab = paste(response_var_as_string),
-         panel=function(x, y, subscripts,...){
-           panel.grid(h =- 1, v = 2)
-           panel.points(x, y, col = 1, pch = 16)
-           panel.loess(x, y, span = 0.7, col=1, lwd=2)
-         })
-}
-
-## 1.2 Load data ----
 source("./scripts/carbonData.R")
 
 shannon <- dplyr::filter(shannon, treatment != "control")
@@ -136,16 +108,72 @@ m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
 anova(m0, total.shannon, test = "LRT") # 9.922e-09 ***
 
 summary(total.shannon)
-  
-### 2.1.4 total shannon analysis ----
 
-summary(total.shannon) # variance is captured in the finest scale of random effects.
 
-print(emmeans(total.shannon, ~ year * treatment,
-              type = "response"))
+## 2.2 UNDERSTORY ------------------------------------------------------------------
+### 2.2.1 visualization ----
 
-print(pairs(emmeans(total.shannon, ~ treatment,
-                    type = "response")))
+hist(shannon$UNDER, breaks=30) # moderatley left skewed
+hist(log(shannon$UNDER), breaks=30) # skew worsens
+ggplot(shannon, aes(x = UNDER)) + 
+  geom_density() + 
+  theme_classic()
+range(shannon$UNDER) # [0, 3.46]
+
+### 2.2.2 candidate models & validation ----
+m.ziG <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                 data = shannon,
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 REML = FALSE)
+
+m.logN <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = lognormal(link = "log"),
+                  ziformula = ~ 1,
+                  REML = FALSE)
+
+m.twee <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = tweedie(link = "log"),
+                  REML = FALSE)
+
+m.skNrm <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                   data = shannon,
+                   family = skewnormal(link = "identity"),
+                   REML = FALSE) 
+
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.logN <- simulateResiduals(m.logN)
+sim.twee <- simulateResiduals(m.twee)
+sim.skNrm <- simulateResiduals(m.skNrm)
+
+plot(sim.ziG) # dispersion fails
+plot(sim.logN) #fairly good
+plot(sim.twee) # KS and outlier fail
+plot(sim.skNrm) # fairly good
+
+testCategorical(sim.logN, catPred = m.logN$frame$treatment) #
+testDispersion(sim.skNrm)
+testOutliers(sim.skNrm)  
+plotResiduals(sim.skNrm, rank = TRUE)
+plotResiduals(sim.skNrm, m.skNrm$frame$`scale(AHM)`) #
+plotResiduals(sim.skNrm, m.skNrm$frame$`scale(preUNDER)`)
+
+
+### 2.2.3 final model ----
+under.shannon <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                         data = shannon,
+                         family = skewnormal(link = "identity"))
+
+m0 <- glmmTMB(UNDER ~ 1 + (1|location/replicate/NFI_id),
+              data = shannon,
+              family = skewnormal(link = "identity"))
+
+anova(m0, under.shannon, test = "LRT") # p = 3 e-8
+
+summary(under.shannon)
 
 
 ## 2.3 TREES  ------------------------------------------------------------------
@@ -174,7 +202,7 @@ m.twee <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|loc
 m.twee.2 <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                     data = shannon,
                   family = tweedie(link = "log"),
-                  ziformula = ~ 1,
+                  ziformula = ~1,
                   na.action = "na.fail")
 
 m.skNrm <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
@@ -200,40 +228,33 @@ sim.skNrm <- simulateResiduals(m.skNrm)
 sim.ziG <- simulateResiduals(m.ziG)
 
 plot(sim.twee) # quantiles crash towards upper pred end
+plot(sim.twee.2) # better than twee w/dispformula
 plot(sim.ziG) # significant dispersion
 plot(sim.skNrm) # best quantile deviations
 
-testCategorical(sim.twee, catPred = m.twee$frame$treatment) # skNrm significant Levene (breaks assumption), twee good 
-testCategorical(sim.twee, catPred = m.twee$frame$year)
-testDispersion(sim.twee) # skNrm passes
-testOutliers(sim.twee)  # Gam good
+AIC(m.twee.2, m.skNrm)
+
+testCategorical(m.skNrm, catPred = m.skNrm$frame$treatment) # skNrm significant Levene (breaks assumption) pre-dist, twee good 
+testCategorical(sim.twee.2, catPred = m.twee.2$frame$year)
+testDispersion(m.twee.2) # twee.2 impossible to read, skNrm passes
+testOutliers(sim.twee.2)  # twee.2, Gam good
 
 plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) # skNrm MUCH better on AHM. dispformula doesn't help tweedie
 plotResiduals(sim.twee, m.twee$frame$`scale(preTREE)`) # 
 
 tree.shannon <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + (1|location/replicate/NFI_id),
                   data = shannon,
-                  family = skewnormal(link = "identity"),
-                  ziformula = ~ 1,
-                  dispformula = ~ treatment)
+                  family = tweedie(link = "log"),
+                  ziformula = ~ 1)
 
 m0 <- glmmTMB(TREE ~ 1 + (1|location/replicate),
               data = shannon,
-              family = skewnormal(link = "identity"),
+              family = tweedie(link = "log"),
               ziformula = ~ 1) #won't converge with all REs.
 
-anova(m0, tree.shannon, test = "LRT") # p = 3.072e-11
+anova(m0, tree.shannon, test = "LRT") # p = 3.084e-06 ***
 
 summary(tree.shannon)
-
-
-### 2.3.4 tree analysis ----
-
-print(emmeans(tree.shannon, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(tree.shannon, ~ treatment,
-                    type = "response")))
 
 ## 2.4 SHRUBS ------------------------------------------------------------------
 
@@ -293,14 +314,6 @@ anova(m0, shrub.shannon) # p = 2.618e-13 ***
 
 summary(shrub.shannon)
 
-### 2.4.4 shrub analysis ----
-
-print(emmeans(shrub.shannon, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(shrub.shannon, ~ treatment,
-                    type = "response")))
-
 ## 2.5 HERBS -------------------------------------------------------------------
 
 ### 2.5.1 visualization ----
@@ -357,13 +370,6 @@ anova(m0, herb.shannon) # p = 9.806e-11 ***
 
 summary(herb.shannon) # need to drop NFI_id random effect, location on it's own still captures virtually 0 variation.
 
-### 2.5.4 herb analysis ----
-
-print(emmeans(herb.shannon, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(herb.shannon, ~ treatment,
-                    type = "response")))
 
 ## 2.6 BRYOIDS -----------------------------------------------------------------
 
@@ -415,17 +421,6 @@ m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
               data = shannon)
 
 anova(m0, bryoid.shannon) # p = 0.001199 **
-
-### 2.6.4 bryoid analysis ----
-
-summary(bryoid.shannon)
-
-print(emmeans(bryoid.shannon, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(bryoid.shannon, ~ treatment,
-                    type = "response")))
-
 
 #  ——————————————---------------------------------------------------------------
 
@@ -484,13 +479,6 @@ m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
 
 anova(m0, total.richness, test = "LRT") # p < 2e-16
 
-### 3.1.3 richness analysis ------
-
-print(emmeans(total.shannon, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(total.shannon, ~ treatment,
-                    type = "response")))
 
 ##3.2  TREE  -------------------------------------------------------------------
 
@@ -560,16 +548,6 @@ car::Anova(tree.richness)
 #' 60% has significantly higher richness; the difference between 60 and control
 #' is also significant because control has relativley low richness.
 
-### 3.2.4 tree analysis ----
-
-pairs(emmeans(tree.richness, ~ treatment))
-
-print(emmeans(tree.richness, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(tree.richness, ~ treatment,
-                    type = "response")))
-
 ## 3.3 SHRUB  ------------------------------------------------------------------
 
 ### 3.3.1 visualization ----
@@ -635,14 +613,6 @@ shapiro.test(resid(m.coPo)) # p-value = 0.7494
 shrub.richness <- glmmTMB(SHRUB ~ year * treatment * scale(AHM) + scale(preSHRUB) + (1|location/replicate/NFI_id),
                            data = richness,
                            family = compois(link = "log"))
-
-### 3.3.4 shrub model analysis ----
-
-print(emmeans(shrub.richness, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(shrub.richness, ~ treatment,
-                    type = "response")))
 
 ## 3.4 HERB  ------------------------------------------------------------------
 
@@ -714,19 +684,6 @@ testCategorical(sim.pois, catPred = m.pois$frame$treatment)
 herb.richness <- glmmTMB(HERB ~ year * treatment * scale(AHM) + scale(preHERB) + (1|location/replicate/NFI_id),
                   data = richness,
                   family = poisson(link = "log"))
-
-### 3.4.4 herb analysis ----
-
-summary(herb.richness)
-
-car::Anova(herb.richness)
-
-print(emmeans(herb.richness, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(herb.richness, ~ treatment,
-                    type = "response")))
-
 
 ## 3.5 BRYOID  ------------------------------------------------------------------
 
@@ -813,15 +770,45 @@ bryoid.richness <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRY
            family = nbinom1(link = "log"))
 
 
-### 3.5.4 bryoid analysis ----
+## 3.6 UNDERSTORY ------------------------------------------------------------------
+### 3.6.1 visualization ----
 
-summary(bryoid.richness)
+hist(richness$UNDER, breaks=30) # very normal looking
+hist(log(richness$UNDER), breaks = 30)
+shapiro.test(richness$UNDER) # p-value = 0.3694
+range(richness$UNDER) # [0, 53]
 
-print(emmeans(bryoid.richness, ~ year * treatment,
-              type = "response"))
+### 3.6.2 candidate models & validation ----
 
-print(pairs(emmeans(bryoid.richness, ~ treatment,
-                    type = "response")))
+m.Gaus <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = richness,
+                  family = gaussian(),
+                  REML = FALSE)
+
+sim.Gaus <- simulateResiduals(m.Gaus) # looks awesome
+plot(sim.Gaus)
+
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) #year, trt good
+testDispersion(sim.Gaus)
+testOutliers(sim.Gaus)  
+plotResiduals(sim.Gaus, rank = TRUE)
+plotResiduals(sim.Gaus, m.Gaus$frame$`scale(AHM)`)
+plotResiduals(sim.Gaus, m.Gaus$frame$`scale(preUNDER)`) # upper residual is crazy but not significant
+
+
+### 3.6.3 final model ----
+under.richness <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location:replicate/NFI_id),
+                          data = richness,
+                          family = gaussian())
+
+m0 <- glmmTMB(UNDER ~ 1 + (1|location/replicate/NFI_id),
+              data = richness,
+              family = gaussian())
+
+anova(m0, under.richness, test = "LRT") # p < 2e-16
+
+summary(under.richness)
+
 
 #  ——————————————---------------------------------------------------------------
 # 4. Percent Cover models  -----------------------------------------------------------
@@ -895,15 +882,71 @@ m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
 
 anova(m0, total.pctCov, test = "LRT") 
 
-### 4.1.4 total pctCov analysis ----
+## 4.2 UNDERSTORY ------------------------------------------------------------------
+### 4.2.1 visualization ----
 
-summary(total.pctCov)
+hist(pctCov$UNDER, breaks=30) # right skewed
+hist(log(pctCov$UNDER), breaks=30) # overpowers skew
+range(pctCov$UNDER) # [0, 164.7]
 
-print(emmeans(total.pctCov, ~ year * treatment,
-              type = "response"))
+### 4.2.2 candidate models & validation ----
+m.ziG <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                 data = pctCov,
+                 family = ziGamma(link="log"),
+                 ziformula = ~ 1,
+                 REML = FALSE)
 
-print(pairs(emmeans(total.pctCov, ~ treatment,
-                    type = "response")))
+m.logN <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = lognormal(link = "log"),
+                  ziformula = ~ 1,
+                  REML = FALSE)
+
+m.twee <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = tweedie(link = "log"),
+                  REML = FALSE)
+
+m.skNrm <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                   data = pctCov,
+                   family = skewnormal(link = "identity"),
+                   ziformula = ~ 1,
+                   REML = FALSE) # nope
+
+
+sim.ziG <- simulateResiduals(m.ziG)
+sim.logN <- simulateResiduals(m.logN)
+sim.twee <- simulateResiduals(m.twee)
+
+plot(sim.ziG) #rediduals aren't great
+plot(sim.logN) # super good
+plot(sim.twee) # residuals almost as good
+
+AIC(m.logN, m.twee)
+
+testCategorical(sim.twee, catPred = m.twee$frame$treatment) # both significant levene on `year`
+testDispersion(sim.twee)
+testOutliers(sim.twee)  
+plotResiduals(sim.twee, rank = TRUE)
+plotResiduals(sim.twee, m.twee$frame$`scale(AHM)`) #
+plotResiduals(sim.twee, m.twee$frame$`scale(preUNDER)`) #
+
+# going with tweedie because zero-inflation is not an issue (only 1 plot).
+
+### 4.2.3 final model ----
+under.pctCov <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                        data = pctCov,
+                        family = tweedie(link = "log"),
+                        REML = FALSE)
+
+m0 <- glmmTMB(UNDER ~ 1 + (1|location/replicate/NFI_id),
+              data = pctCov,
+              family = tweedie(link = "log"),
+              REML = FALSE)
+
+anova(m0, under.pctCov, test = "LRT") # p = 8.3 e-6
+
+summary(under.pctCov)
 
 
 ## 4.3 TREES  ------------------------------------------------------------------
@@ -980,13 +1023,6 @@ anova(m0, tree.pctCov, test = "LRT")
 
 summary(tree.pctCov)
 
-### 4.3.4 tree analysis ----
-
-print(emmeans(tree.pctCov, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(tree.pctCov, ~ treatment,
-                    type = "response")))
 
 ## 4.4 SHRUBS ------------------------------------------------------------------
 
@@ -1039,13 +1075,6 @@ anova(m0, shrub.pctCov)
 
 summary(shrub.pctCov)
 
-### 4.4.4 shrub analysis ----
-
-print(emmeans(shrub.pctCov, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(shrub.pctCov, ~ treatment,
-                    type = "response")))
 
 ## 4.5 HERBS -------------------------------------------------------------------
 
@@ -1096,14 +1125,6 @@ anova(m0, herb.pctCov)
 
 summary(herb.pctCov) # dropping NFI_id random effect
 
-### 4.5.4 herb analysis ----
-
-print(emmeans(herb.pctCov, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(herb.pctCov, ~ treatment,
-                    type = "response")))
-
 ## 4.6 BRYOIDS -----------------------------------------------------------------
 
 ### 4.6.1 visualization ----
@@ -1153,15 +1174,8 @@ m0 <- glmmTMB(BRYOID ~ 1 + (1|location/replicate/NFI_id),
               family = tweedie(link = "log"),
               data = pctCov)
 
-### 4.6.4 bryoid analysis ----
-
 anova(m0, bryoid.pctCov)
 
-print(emmeans(bryoid.pctCov, ~ year * treatment,
-              type = "response"))
-
-print(pairs(emmeans(bryoid.pctCov, ~ treatment,
-                    type = "response")))
 
 #  ——————————————---------------------------------------------------------------
 # 5. Veg data tables  -----------------------------------------------------------
@@ -1241,36 +1255,107 @@ gtsave(group_veg_table(shannon), "shannon_grouped_table.html", path = "./tables"
 gtsave(total_veg_table(total_pct), "pctCov_total_table.html", path = "./tables")
 gtsave(group_veg_table(total_pct), "pctCov_grouped_table.html", path = "./tables")
 
+#  ——————————————————-----------------------------------------------------------
+# 5. Analysis zone -------------------------------------------------------------
+
+#' A note on recovery interactions:
+#' The interacting effect of treatment and year on carbon: "The magnitude of 
+#' aboveground, belowground, and total ecosystem carbon recovery will 
+#' increase with tree retention."
+#' 
+#' Our model had year * treatment.
+#' 
+#' (1) Treatment narrative: looking at differences between treatments, we can look 
+#' if that changed between years. I.e. did small patch >* clearcut change given time?
+#'
+#' (2) Recovery narrative: looking at the difference between years, as modulated by
+#' treatment. I.e. did C_yr3 >* C_yr1 change given the harvest level?
+
+## 5.1 treatment --------------------------------------------------------------
+
+emmeans(total.shannon, pairwise ~ treatment, type = "response", adjust = "bonferroni")  # beware of interactions!
+emmeans(total.richness, pairwise ~ treatment, type = "response", adjust = "bonferroni") 
+
+## 5.2 year ----
+
+emmeans(total.shannon, revpairwise ~ year, type = "response", adjust = "bonferroni") # significant gain
+emmeans(total.richness, revpairwise ~ year, type = "response", adjust = "bonferroni") # huge gain
+
+## 5.3 year * treatment ---------------------------------------------------------
+
+# Recovery by treatment: no sig diffs between years at any trt level.
+emmeans(total.shannon, revpairwise ~ year | treatment, type = "response", adjust = "bonferroni") 
+emmip(total.shannon, treatment ~ year, type = "response")
+
+emmip(total.richness, treatment ~ year, type = "response", adjust = "bonferroni")
+emmeans(total.richness, revpairwise ~ year | treatment, type = "response", adjust = "bonferroni") 
+
+emmeans(under.shannon, revpairwise ~ year | treatment, type = "response", adjust = "bonferroni") 
+emmip(under.shannon, treatment ~ year, type = "response", adjust = "bonferroni")
+
+emmip(under.richness, treatment ~ year, type = "response", adjust = "bonferroni")
+emmeans(under.richness, revpairwise ~ year | treatment, type = "response", adjust = "bonferroni") 
+# Investigating treatment differences in understory richness:
+emmeans(under.richness, pairwise ~ treatment | year, type = "response", adjust = "bonferroni") 
+emmeans(under.richness, pairwise ~ treatment, type = "response", adjust = "bonferroni") 
+
+format_emmeans_table(emmeans(soil.min, pairwise ~ year | treatment, adjust = "bonferroni"),
+                     response_name = "", response_unit = "", output = "gt")
+
+
+emmeans(soil.min, pairwise ~ year | treatment,
+                type = "response")
+        
+
+emmip(under.pctCov, treatment ~ year, type = "response", adjust = "bonferroni")
+emmeans(under.pctCov, revpairwise ~ year | treatment, type = "response", adjust = "bonferroni") 
+
+## 5.4 ahm --------------------------------------------------------------
+
+emtrends(total.shannon, ~ 1, var = "AHM", type = "response", cov.reduce = range, adjust = "bonferroni") 
+# coefficient = 0.115720 | ahm.trend = -0.000613
+
+emtrends(total.richness, ~ 1, var = "AHM", type = "response", cov.reduce = range, adjust = "bonferroni") 
+# coefficient = 4.4530 | ahm.trend = 0.0845
+
+
+## 5.5 year * ahm --------------------------------------------------------------
+
+emtrends(total.shannon, pairwise ~ year, var = "AHM", adjust = "bonferroni") # no significant difference
+emmip(total.shannon, year ~ AHM, cov.reduce = range, adjust = "bonferroni")
+# AHM totally different between years though neither is that strong. slopes are significantly different from each other.
+
+emmip(total.richness, year ~ AHM, cov.reduce = range, adjust = "bonferroni")
+emtrends(total.richness, pairwise ~ year, var = "AHM", adjust = "bonferroni") 
+
+
+## 5.6 treatment * ahm  --------------------------------------------------------
+#' Look at the trends first at each treatment and then investigate the pairwise 
+#' contrasts between levels, if relevant.
+
+emmip(total.shannon, treatment ~ AHM, cov.reduce = range, adjust = "bonferroni") 
+emtrends(total.shannon, pairwise ~ treatment, var = "AHM", adjust = "bonferroni")
+
+emmip(total.richness, treatment ~ AHM, cov.reduce = range, adjust = "bonferroni") 
+emtrends(total.richness, pairwise ~ treatment, var = "AHM", adjust = "bonferroni")
+
+
+## 5.7 year * treatment * AHM --------------------------------------------------
+
+emtrends(total.shannon, pairwise ~ year | treatment, var = "AHM", adjust = "bonferroni")
+emmip(total.shannon, year ~ AHM | treatment, cov.reduce = range, adjust = "bonferroni")
+emmip(total.shannon, treatment ~ AHM | year, cov.reduce = range, adjust = "bonferroni")
+
+emmip(total.richness, year ~ AHM | treatment, cov.reduce = range, adjust = "bonferroni")
+emmip(total.richness, treatment ~ AHM | year, cov.reduce = range, adjust = "bonferroni")
+emtrends(total.richness, pairwise ~ year | treatment, var = "AHM", adjust = "bonferroni")
+
+emmip(under.pctCov, year ~ AHM | treatment, cov.reduce = range, adjust = "bonferroni")
+emmip(under.pctCov, treatment ~ AHM | year, cov.reduce = range, adjust = "bonferroni")
+emtrends(under.pctCov, pairwise ~ year | treatment, var = "AHM", adjust = "bonferroni")
+
+
 #  ——————————————---------------------------------------------------------------
-
-# 5. Interaction exploration ---------------------------------------------------
-
-## 5.1 Total ----
-
-## 5.2 Trees ----
-
-## 5.3 Shrubs and herbs ------------
-#' Shrubs have a negative aridity effect that gets increasingly positive with 
-#' retention. The sign actually flips in complete retention so dryer sites are 
-#' predicted to have higher shannon and richness.
-
-### 5.3.1 shrub interaction plot ----
-
-# pulling `plot_interaction()` from vegModelPlots.R
-plot_interaction(shrub.shannon) + ylab("Linear predictor") + theme(legend.position = "none") + plot_interaction(shrub.richness) + theme(axis.title.y = element_blank())
-
-### 5.3.2 emtrends ----
-
-emtrends(shrub.shannon, pairwise ~ treatment, var = "AHM")
-emtrends(shrub.richness, pairwise ~ treatment, var = "AHM")
-
-
-
-#  ——————————————---------------------------------------------------------------
-
-
-
-
 # 5. Clean up ------------------------------------------------------------------
 
 # The models that are kept all appear again in a separate, cleaner script. 

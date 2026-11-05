@@ -103,8 +103,8 @@ AHM_ret_interaction <- function(model, plot_letter){
                linewidth = 0.3) +
     
     scale_x_continuous(
-      breaks = 1:length(unique(emtrends_df$treatment)),
-      labels = unique(emtrends_df$treatment)
+      breaks = 1:length(unique(emtrends_df$treatment_f)),
+      labels = unique(emtrends_df$treatment_f)
     ) +
     
     #coord_flip() +
@@ -126,7 +126,7 @@ AHM_ret_interaction <- function(model, plot_letter){
 
 ## 3.1 model means plot  ----------
 
-model_means <- function(model, response_pool, facet_yrs = c("split", "combine"), C_pool_name, fig_letter = NULL){
+model_means <- function(model, response_pool, facet_yrs = c("split", "combine"), C_pool_name, y_cap = NULL, fig_letter = NULL){
   
   if (!is.null(fig_letter)) {
     fig_letter <- paste0(fig_letter, ". ")
@@ -189,9 +189,6 @@ model_means <- function(model, response_pool, facet_yrs = c("split", "combine"),
     
     scale_trt("colour") +
     
-    # Flip coordinates for vertical layout
-    coord_flip() +
-    
     # Labels
     labs(x = bquote(.(C_pool_name) ~ "(marginal mean; Mg ha"^-1*")")) +
     scale_y_discrete(guide = guide_axis(angle = 30)) +
@@ -200,7 +197,10 @@ model_means <- function(model, response_pool, facet_yrs = c("split", "combine"),
     theme(axis.title.x = element_blank(),
           axis.text.x = element_text(colour = "black"),
           plot.title = element_text(face = "bold"),
-          legend.position = "none")
+          legend.position = "none") +
+    if (!is.null(y_cap)) {
+      coord_flip(xlim = c(NA, y_cap))
+    } else { coord_flip() }
   
   if (facet_yrs == "split") {p <- p + 
     facet_wrap(~ year) +
@@ -210,15 +210,16 @@ model_means <- function(model, response_pool, facet_yrs = c("split", "combine"),
               #     "2" = "3 years post-harvest"))) +
     theme(strip.text = element_text(face = "bold"))
   }
+    
   
   p
 }
 
 ## 3.2 model means boxplot  -------------------------------------------------------
 
-mod_means_simpleBox <- function(model){
-  response_pool <- gsub("\\.", "_",
-                        deparse(substitute(model)))
+mod_means_simpleBox <- function(model, facet_yrs = c("split", "combine"), C_pool_name, y_cap = NULL, fig_letter = NULL){  
+  
+  response_pool <- gsub("\\.", "_", deparse(substitute(model)))
   
   if (!is.null(fig_letter)) {
     fig_letter <- paste0(fig_letter, ". ")
@@ -228,74 +229,72 @@ mod_means_simpleBox <- function(model){
   if (facet_yrs == "split") {rhs = "treatment * year"}
   if (facet_yrs == "combine") {rhs = "treatment"}
   
-##### Data prep
+  ##### Data prep
   emm_df <- as.data.frame(
     emmeans(model, as.formula(paste("~", rhs)),
             type = "response",
             mode = "latent")
   ) %>%
-    # Universalizing CI nomenclature across model types
     rename_with(~ "lower.CL", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
-    rename_with(~ "upper.CL", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>% # asymp because intervals are back-transformed via link
-    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response"))) # response because the marginal mean gets back-transformed through the link function
+    rename_with(~ "upper.CL", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>%
+    rename_with(~ "emmean",   .cols = dplyr::any_of(c("emmean", "response")))
   
-  # Get em_pairs for computing p-values
   emm_pairs <- as.data.frame(pairs(
     emmeans(model, as.formula(paste("~", rhs)),
             type = "response",
             mode = "latent"))) %>%
     separate(contrast, into = c("group1", "group2"), sep = c(" - | \\/ ")) |>
-    mutate(y.position = seq(max(as.numeric(factor(emm_df$treatment))) + 0.5, 
-                            length.out = n(), 
+    mutate(y.position = seq(max(as.numeric(factor(emm_df$treatment))) + 0.5,
+                            length.out = n(),
                             by = 0.3),
-           p.value = round(p.value, 3)) # adjust spacing as needed
+           p.value = round(p.value, 3))
   
-  
-##### The plot
-  ggplot(data = emm_df, aes(x = treatment, y = emmean, group = treatment)) +
-    # Plot modelled means with CIs
-    geom_boxplot(
-      aes(ymin = lower.CL,
-          lower = emmean - SE,
-          middle = emmean,
-          upper = emmean + SE,
-          ymax = upper.CL,
-          colour = treatment,
-          fill = treatment),
-      stat = "identity",
-      width = 0.4
-    )
-    geom_pointrange(data = emm_df,
-                    aes(x = emmean, 
-                        y = treatment, 
-                        xmin = lower, 
-                        xmax = upper,
-                        colour = treatment),
-                    position = position_dodge(width = 0.5),
-                    size = 1.2) +
+  ##### The plot
+  p <- ggplot() +
+    # Raw data points
+    geom_jitter(data = dplyr::filter(C, treatment != "control"),
+                aes(x = treatment,
+                    y = get(response_pool),
+                    colour = treatment),
+                width = 0.1,
+                height = 0,
+                alpha = 0.7) +
+    # Boxplot of modelled means with CIs
+    geom_boxplot(data = emm_df,
+                 aes(x = treatment,
+                     ymin = lower.CL,
+                     lower = emmean - SE,
+                     middle = emmean,
+                     upper = emmean + SE,
+                     ymax = upper.CL,
+                     #colour = treatment,
+                     fill = treatment),
+                 stat = "identity",
+                 width = 0.4,
+                 alpha = 0.9
+    ) +
     
-    scale_trt("colour") +
+    scale_trt(c("colour", "fill")) +
     
-    # Flip coordinates for vertical layout
-    coord_flip() +
-    
-    # Labels
-    labs(x = bquote(.(C_pool_name) ~ "(marginal mean; Mg ha"^-1*")")) +
-    scale_y_discrete(guide = guide_axis(angle = 30)) +
-    #ggtitle(paste0(fig_letter, vegGroup, " ", toupper(responseVar))) +
+    labs(y = bquote(.(C_pool_name) ~ "(marginal mean; Mg ha"^-1*")"),
+         x = "Treatment") +
+    scale_x_discrete(guide = guide_axis(angle = 30)) +
     theme_MTPemm(12) +
-    theme(axis.title.x = element_blank(),
-          axis.text.x = element_text(colour = "black"),
-          plot.title = element_text(face = "bold"),
+    theme(#axis.title.y = element_blank(),
+          axis.text.x  = element_text(colour = "black"),
+          plot.title   = element_text(face = "bold"),
           legend.position = "none")
   
-  if (facet_yrs == "split") {p <- p + 
-    facet_wrap(~ year) +
-    #labeller = labeller(
-    #   meas_seq = c(
-    #     "1" = "1 year post-harvest",
-    #     "2" = "3 years post-harvest"))) +
-    theme(strip.text = element_text(face = "bold"))
+  if (!is.null(y_cap)) {
+    p <- p + ylim(NA, y_cap)
+  } else {
+    p
+  }
+  
+  if (facet_yrs == "split") {
+    p <- p +
+      facet_wrap(~ year) +
+      theme(strip.text = element_text(face = "bold"))
   }
   
   p
@@ -361,7 +360,7 @@ model_mean_recovery <- function(model, C_pool_name, plot_letter){
     rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>% # asymp because intervals are back-transformed via link
     rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response"))) # response because the marginal mean gets back-transformed through the link function
   
-  p <- ggplot(data = emm_df,
+  p <- ggplot(data = emm_df, # replace with emmip(above.total, treatment ~ year)
               aes(x = year, 
                   y = emmean)) +
     # Plot modelled means with CIs
@@ -399,8 +398,179 @@ model_mean_recovery <- function(model, C_pool_name, plot_letter){
   p
 }
 
+
+
+# 5. Model mean - recovery figures --------------------------------------------
+
+## 5.1 year-contrasts over ahm ----
+recovery <- emmeans(above.total, ~ year | treatment * AHM,
+                    at = list(AHM = sort(unique(C$AHM)))) |>
+  contrast("revpairwise", by = c("treatment","AHM")
+           #, infer = c(TRUE, TRUE)
+           ) |>
+  as.data.frame() 
+
+ggplot(recovery,
+       aes(AHM, estimate)) +
+  geom_line(aes(linetype = treatment),
+            linewidth = 1.4) +
+  geom_hline(yintercept = 0, linetype = "dotted") +
+  
+  scale_linetype_manual(values = c("solid",
+                                   "dotdash",
+                                   "dotted",
+                                   "longdash"))+
+  
+  labs(x = "Aridity (annual heat moisture index)",
+       y = "Δ Predicted aboveground carbon (3yr - 1yr)") +
+  
+  theme_MTPemm()
+  #geom_ribbon(aes(ymin = asymp.LCL,
+  #                ymax = asymp.UCL,
+  #                fill = treatment),
+  #            alpha = 0.2,
+  #            colour = NA)
+
+
+
+
+
+recovery <- emmeans(above.total, ~ year | treatment * AHM,
+                    at = list(AHM = sort(unique(C$AHM)))) |>
+  as.data.frame() |>
+  mutate(
+    emmean_r    = exp(emmean),
+    asymp.LCL_r = exp(asymp.LCL),
+    asymp.UCL_r = exp(asymp.UCL)
+  )
+
+ggplot(recovery, aes(AHM, emmean_r)) +
+  geom_line(aes(linetype = year,
+                colour = treatment,
+                group = interaction(year, treatment)),
+            linewidth = 0.5) +
+  geom_point(aes(colour = treatment, shape = treatment), size = 2) +
+  scale_linetype_manual(values = c("dotdash", "solid")) +
+  scale_shape_manual(values = c(15, 16, 17, 8)) +
+  scale_trt("colour") +
+  labs(x = "Site aridity (increasing annual heat moisture index)",
+       y = bquote("Model-estimated total ecosystem carbon (Mg ha"^-1 * ")")) +
+  theme_MTPemm()
+
+
+## 5.2 year contrasts by treatment barplot -------------------------------------
+
+# Batch-generate em contrasts based on the model list
+models <- list(
+  "live trees"  = live.trees,
+  "dead trees"  = dead.trees,
+  "understory"  = understory,
+  "debris"        = debris,
+  "roots"     = roots,
+  "forest floor"     = ff,
+  "mineral soil"     = soil.min
+)
+
+# Extract recovery contrasts for every reservoir
+get_recovery <- function(model, reservoir_name) {
+  emmeans(model, ~ year | treatment) |>
+    regrid("response") |>  
+    contrast("revpairwise", by = "treatment") |>
+    as.data.frame() |>
+    mutate(reservoir = reservoir_name)
+}
+
+recovery_all <- purrr::imap_dfr(models, get_recovery) %>%
+  mutate(reservoir = factor(reservoir,
+                            levels = c("live trees", "dead trees", "understory", "debris", "roots", "forest floor", "mineral soil"), ordered = TRUE)) 
+# imap passes both the model (x) and its name (y) to the function
+
+# Compute seg_end to have a 'height' for the error bar
+recovery_plot <- recovery_all %>%
+  group_by(treatment) %>%
+  arrange(treatment, reservoir) %>%
+  mutate(
+    seg_end = if_else(
+      estimate >= 0,
+      cumsum(pmax(estimate, 0)),
+      cumsum(pmin(estimate, 0))
+    )) %>%
+  ungroup()                          
+
+error_bars <- recovery_plot %>%
+  group_by(treatment) %>%
+  summarise(
+    top_y  = max(seg_end, na.rm = TRUE),
+    top_se = sqrt(sum(SE[estimate > 0]^2, na.rm = TRUE)),
+    bot_y  = min(seg_end, na.rm = TRUE),
+    bot_se = sqrt(sum(SE[estimate < 0]^2, na.rm = TRUE)),
+    .groups = "drop"
+  )
+
+# Stack carbon bars and added cumulative +ve and -ve error bars
+ggplot(recovery_plot, aes(x = treatment, y = estimate, fill = reservoir)) +
+  geom_col() +
+  geom_errorbar(
+    data = error_bars,
+    aes(x = treatment, y = top_y, ymin = top_y - top_se, ymax = top_y + top_se),
+    inherit.aes = FALSE,
+    width = 0.08, linewidth = 0.35, colour = "grey30"
+  ) +
+  geom_errorbar(
+    data = error_bars,
+    aes(x = treatment, y = bot_y, ymin = bot_y - bot_se, ymax = bot_y + bot_se),
+    inherit.aes = FALSE,
+    width = 0.08, linewidth = 0.35, colour = "grey30"
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed", linewidth = 0.2) +
+  scale_C_distinct(scale = c("colour", "fill")) +
+  labs(
+    x    = "Treatment",
+    y    = bquote("Relative model-estimated recovery by reservoir (Mg ha"^-1 * ")"),
+    fill = "Reservoir"
+  ) +
+  theme_MTPemm()
+
+
+ggsave("recovery_mod.jpeg", 
+       height = 2000, width = 1600, unit = "px",
+       path = "/Users/declantaylor/Downloads")
+
+# Reviewers may hate the standard error propagation I did, so here is a backup table 
+# of contrasts and their errors
+library(dplyr)
+library(tidyr)
+library(knitr)  # or gt, flextable, etc.
+
+recovery_table <- recovery_all %>%
+  select(reservoir, treatment, estimate, SE, z.ratio, p.value) %>%
+  mutate(
+    across(c(estimate, SE), ~ round(.x, 2)),
+    z.ratio = round(z.ratio, 2),
+    p.value = round(p.value, 3)
+  ) %>%
+  mutate(
+    stars = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01  ~ "**",
+      p.value < 0.05  ~ "*",
+      TRUE            ~ ""
+    )) %>%
+  mutate(
+    cell = paste0(round(estimate, 2), " (", round(SE, 2), ")", stars)
+  ) %>%
+  select(reservoir, treatment, cell) %>%
+  arrange(treatment, reservoir) %>%
+  pivot_wider(names_from = treatment, values_from = cell) %>%
+  rename(
+    `seed tree`   = `seed tree`,
+    `small patch` = `30% retention`,
+    `large patch` = `60% retention`)
+
+kable(recovery_table)
+#caption = "Model-estimated recovery (Mg ha⁻¹) by carbon reservoir and treatment. Values show emmeans pairwise contrast estimates (SE). Contrasts are 3yr post − 1yr post harvest on the response scale."
 # ——————————————————————--------------------------------------------------------
-# Compound figure arrangements ----------------------------------------------
+# Compound figure arrangements -------------------------------------------------
 
 
 
@@ -420,14 +590,14 @@ emm_compound <- function(model, c_pool, y_cap = NULL){
 
 # y-caps: dead_trees = 85 crops outlier point, live.trees = 350, above.total = 220 caps error bar, roots = 80
 
-emm_compound(total, "Total Ecosystem C", y_cap = NULL)
+emm_compound(above.total, "Aboveground C", y_cap = 220)
 
 ## 2. emmeans with coeffs ------------------------------------------------------
-means_coeffs_compound <- function(model, c_pool){
+means_coeffs_compound <- function(model, c_pool, y_cap = NULL){
   
   responsePool <-  gsub("\\.", "_", (substitute(model)))
 
-  a <- model_means(model, responsePool, facet_yrs = "combine", c_pool) + theme(aspect.ratio = 1)
+  a <- model_means(model, responsePool, facet_yrs = "combine", c_pool, y_cap) + theme(aspect.ratio = 1)
   b <- model_coeffs(model) + theme(aspect.ratio = 2) 
   
   a + b + patchwork::plot_layout(ncol = 2)
@@ -437,5 +607,5 @@ means_coeffs_compound <- function(model, c_pool){
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/carbon/model_coefficients")
 }
 
-means_coeffs_compound(soil.min, "Mineral Soil C")
+means_coeffs_compound(above.total, "Aboveground Ecosystem C", y_cap = 200)
 

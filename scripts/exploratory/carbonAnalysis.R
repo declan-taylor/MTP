@@ -9,40 +9,10 @@ library(glmmTMB)
 library(DHARMa)
 library(emmeans)
 
-## 1.1 Load function  ----
-## From Zuur 2016 to make a plot for examining covariates
-explore_variables <- function(data, response_var_as_string, var_list){
-  library(lattice)
-  
-  Z <- as.vector(as.matrix(data[, var_list]))
-  
-  MyNames <- names(data[, var_list])
-  
-  Y10 <- rep(data[[response_var_as_string]],
-             length(MyNames)) #Setup the data in vector format for the xyplot
-  
-  ID10 <- rep(MyNames, each = length(data[[response_var_as_string]]))
-  
-  xyplot(Y10 ~ Z | ID10, col = 1,
-         strip = function(bg='white',...) strip.default(bg='white',...),
-         scales = list(alternating = T,
-                       x = list(relation = "free"),
-                       y = list(relation = "same")),
-         xlab = "Covariates, RF rep 4 removed",
-         par.strip.text = list(cex = 0.8),
-         ylab = paste(response_var_as_string),
-         panel=function(x, y, subscripts,...){
-           panel.grid(h =- 1, v = 2)
-           panel.points(x, y, col = 1, pch = 16)
-           panel.loess(x, y, span = 0.7, col=1, lwd=2)
-         })
-}
-
-## 1.2 Load data ----
-source("./scripts/carbonData.R")
-
-## Prep data for models ----
+##  1.1 Load and prep data ----
 # Separate the pre-treatment values to their own-columns.
+
+source("./scripts/carbonData.R")
 
 C <- left_join(
   
@@ -55,9 +25,9 @@ C <- left_join(
     rename_with(~ paste0("pre_", .x), roots:total) |> # Add a "pre-" prefix to each of the response variables
     select(-c(meas_seq, year, canopy)), # Drop redundant ID columns
   by = c("location", "rep", "treatment", "retention", "NFI_id", "AHM")
-)
-
-C <- dplyr::filter(C, treatment != "control") # remove control as model frames will be incomplete
+  ) |>
+  ungroup() |>
+  dplyr::filter(treatment != "control") # remove control as model frames will be incomplete
 
 # rm(group_calcs, shannon, richness, pre_logging, total_calcs, veg_long, NAR.2502002, climateNFI) # none really needed
 
@@ -304,12 +274,12 @@ performance::check_collinearity(m.logN, interaction = FALSE)
 # linear residuals examination:
 hist(resid(m.twee), breaks = 30, main = "Residual Distribution", col = "lightblue") # logN looks the best, the other two are outlier-affected.
 
-sim.Gam <- simulateResiduals(m.Gam)
+sim.Gam <- simulateResiduals(m.Gam.split)
 sim.N <- simulateResiduals(m.N)
 sim.logN <- simulateResiduals(m.logN)
 sim.twee <- simulateResiduals(m.twee)
 
-plot(sim.logN) # mGam the best
+plot(sim.Gam) # mGam the best
 
 performance::check_singularity(m.Gam) # gotta drop rep, fixes problem
 testCategorical(sim.logN, catPred = m.logN$frame$treatment) # logN fails
@@ -327,12 +297,20 @@ total <- glmmTMB(total ~ year * treatment * scale(AHM) + scale(pre_total) +
 
 summary(total) # dropping rep, that variation is absorbed into NFI_id
 
-# Marginal means averaged over distribution of AHM
-print(emmeans(total, ~ year * treatment, type = "response"))
+emtrends(total, pairwise ~ treatment | year, var = "AHM")
 
-print(pairs(emmeans(total, ~ treatment, type = "response")))
 
-pwpp(total.emm)
+emmip(total, treatment ~ AHM | year,
+      cov.reduce = range) # whether seed tree or 30
+
+pairs(emmeans(total, ~ year * treatment * AHM), 
+      simple = "year")
+
+emmeans(total.shannon ~ year * treatment,
+        type = "response")
+
+emmeans(total.shannon, pairwise ~ treatment * year,
+        type = "response")
 
 
 ## 3.2 Aboveground total  -------------------------------------------------------------
@@ -508,11 +486,9 @@ live.trees <- glmmTMB(live_trees ~ year * treatment * scale(AHM) + scale(pre_liv
 
 summary(live.trees) # retatining full random effect structure.
 
-print(emmeans(live.trees, ~ year * treatment,
-                   type = "response"))
-
-print(pairs(emmeans(live.trees, ~ treatment,
-                         type = "response")))
+# AHM 
+emmip(live.trees, year ~ AHM | treatment, cov.reduce = range) # virtually no difference between years, noticible differences between treatments
+emtrends(live.trees, ~ treatment, var = "AHM")
 
 
 ## 3.4 Dead Trees -------------------------------------------------------------
@@ -651,7 +627,7 @@ sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee)
 sim.logN <- simulateResiduals(m.logN)
 
-plot(sim.ziG) # logN best qqplot, twee best quantile deviations
+plot(sim.twee) # logN best qqplot, twee best quantile deviations
 
 testCategorical(sim.logN, catPred = m.logN$frame$treatment)
 testDispersion(sim.logN) # twee the best, ziG the worst
@@ -1143,5 +1119,137 @@ print(pairs(emmeans(understory, ~ treatment,
 sjPlot::tab_model(total, above.total, below.total)
 sjPlot::tab_model(above.total, live.trees, dead.trees, understory, debris)
 sjPlot::tab_model(below.total, roots, ff, soil.min)
+
+
+
+#  ——————————————————-----------------------------------------------------------
+# 5. Analysis zone -------------------------------------------------------------
+
+#' A note on recovery interactions:
+#' The interacting effect of treatment and year on carbon: "The magnitude of 
+#' aboveground, belowground, and total ecosystem carbon recovery will 
+#' increase with tree retention."
+#' 
+#' Our model had year * treatment.
+#' 
+#' (1) Treatment narrative: looking at differences between treatments, we can look 
+#' if that changed between years. I.e. did small patch >* clearcut change given time?
+#'
+#' (2) Recovery narrative: looking at the difference between years, as modulated by
+#' treatment. I.e. did C_yr3 >* C_yr1 change given the harvest level?
+
+source("./scripts/format_emmeans_table.R")
+
+## 5.1 treatment --------------------------------------------------------------
+
+emmeans(totalC, pairwise ~ treatment, type = "response")  # beware of interactions!
+
+emmeans(above.total, pairwise ~ treatment, type = "response")  
+
+emmeans(below.total, pairwise ~ treatment, type = "response") 
+
+## 5.2 year ----
+
+emmeans(totalC, revpairwise ~ year, type = "response") # small, not significant
+
+emmeans(above.total, revpairwise ~ year, type = "response") # significant LOSS of c
+
+emmeans(below.total, revpairwise ~ year, type = "response") # very significant gain of C
+
+## 5.3 year * treatment ---------------------------------------------------------
+
+# Recovery by treatment: no sig diffs between years at any trt level.
+emmeans(totalC, pairwise ~ year | treatment, type = "response", mode = "latent") 
+emmip(totalC, treatment ~ year, type = "response")
+
+emmeans(above.total, revpairwise ~ year | treatment, type = "response") 
+emmip(above.total, treatment ~ year, type = "response")
+
+
+emmeans(below.total, revpairwise ~ year | treatment, type = "response") 
+emmip(below.total, treatment ~ year, type = "response") # huge increase of carbon in every treatment, 60 gained / overtook seed tree
+
+
+emmeans(live.trees, revpairwise ~ year | treatment, type = "response") 
+emmeans(dead.trees, revpairwise ~ year | treatment, type = "response") 
+emmeans(debris, revpairwise ~ year | treatment, type = "response") 
+emmip(ff, ~ year | treatment, type = "response") 
+
+emmeans(roots, revpairwise ~ year | treatment, type = "response") 
+emmeans(ff, revpairwise ~ year | treatment, type = "response") 
+emmeans(soil.min, revpairwise ~ year | treatment, type = "response") 
+
+
+format_emmeans_table(emmeans(ff, revpairwise ~ year | treatment, type = "response") , 
+                     response_name = "Forest floor carbon", response_unit = "Mg ha⁻¹", output = "gt")
+
+## 5.4 ahm --------------------------------------------------------------
+
+emtrends(totalC, ~ 1, var = "AHM", type = "response", cov.reduce = range) 
+# coefficient = -0.01625 | ahm.trend = 0.00112
+
+emtrends(above.total, ~ 1, var = "AHM", type = "response", cov.reduce = range) 
+# coefficient = -0.077222 | ahm.trend = 0.0207
+
+emtrends(below.total, ~ 1, var = "AHM", type = "response", cov.reduce = range) 
+# coefficient = -0.14201 | ahm.trend = -0.0184 
+
+## 5.5 year * ahm --------------------------------------------------------------
+
+emtrends(totalC, pairwise ~ year, var = "AHM") # no significant difference
+emmip(totalC, year ~ AHM, cov.reduce = range)
+# AHM by recovery: the recovery from year 1 to 3 does not significantly change 
+# the effect of humidity on carbon. Both are very slight. OR, no significant 
+# difference in AHM's effect on carbon between years.
+
+emmip(above.total, year ~ AHM, cov.reduce = range, type = "response")
+emtrends(above.total, revpairwise ~ year, var = "AHM") # significant increase in AHM.trend yr 1 to 3
+
+emmip(below.total, year ~ AHM, cov.reduce = range, type = "response")
+emtrends(below.total, revpairwise ~ year, var = "AHM") 
+
+
+## 5.6 treatment * ahm  --------------------------------------------------------
+#' Look at the trends first at each treatment and then investigate the pairwise 
+#' contrasts between levels, if relevant.
+
+emmip(totalC, treatment ~ AHM, cov.reduce = range) # sm patch and clearcut very different. 
+# sm patch and seed tree have more carbon than the other depending on AHM 
+emtrends(totalC, pairwise ~ treatment, var = "AHM")
+
+
+emmip(above.total, treatment ~ AHM, cov.reduce = range) # all positive except clearcut, small patch and seed tree are steeper
+emtrends(above.total, pairwise ~ treatment, var = "AHM") # no trends are significantly different from each other
+
+
+emmip(below.total, treatment ~ AHM, cov.reduce = range) 
+emtrends(below.total, pairwise ~ treatment, var = "AHM")
+
+## 5.7 year * treatment * AHM --------------------------------------------------
+
+#### total ----
+# Recovery by AHM varied by treatment: even splitting the trend per-treatment,
+# there are no significant differences between years.
+emtrends(totalC, pairwise ~ year | treatment, var = "AHM",
+         type = "resopnse")
+emmip(totalC, year ~ AHM | treatment, cov.reduce = range)
+emmip(totalC, treatment ~ AHM | year, cov.reduce = range)
+
+
+emmip(above.total, year ~ AHM | treatment, cov.reduce = range)
+emmip(above.total, treatment ~ AHM | year, cov.reduce = range)
+emtrends(above.total, revpairwise ~ year | treatment, var = "AHM")
+
+
+emmip(below.total, year ~ AHM | treatment, cov.reduce = range)
+emmip(below.total, treatment ~ AHM | year, cov.reduce = range)
+emtrends(below.total, revpairwise ~ year | treatment, var = "AHM")
+
+
+
+emtrends(ff, revpairwise ~ year | treatment, var = "AHM")
+emmip(ff, year ~ AHM | treatment, cov.reduce = range)
+
+
 
 

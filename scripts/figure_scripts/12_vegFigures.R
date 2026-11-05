@@ -59,6 +59,7 @@ veg_fig <- veg %>%
 
 # Second iteration, so far only used on the shannon/richness - v - location.
 figC <- group_calcs %>%
+  filter(vegGroup != "GERMINANT") %>%
   mutate(meas_seq = as.numeric(meas_seq),
          year = fct_reorder(year, meas_seq)) %>%
   summarise(richness = mean(richness, na.rm = TRUE),
@@ -279,16 +280,17 @@ shan_v_ret <-
             axis.title.x = element_text(vjust = -0.5))
 
 
-## 3.3 shannon v. location ----
+## 3.3 shannon v. treatment ----
 
-tot_shan <-  figC %>%
-  summarise(tot_shannon = sum(shannon, na.rm = TRUE),
+#tot_shan <-  
+  figC %>%
+  summarise(sum_shannon = sum(shannon, na.rm = TRUE),
             .by = c(treatment, year, meas_seq)) %>%
   left_join(
     # Get total shannon values averaged across treatment-years
     total_calcs %>%
       mutate(meas_seq = as.numeric(meas_seq)) %>%
-      summarise(shannon = mean(shannon),
+      summarise(tot_shannon = mean(shannon),
                 .by = c(treatment, year, meas_seq)),
     # Join on the treatment years to the shannon-sum data
     by = c("treatment", "year", "meas_seq")
@@ -300,14 +302,14 @@ tot_shan <-  figC %>%
                fill = vegGroup)) +
   geom_errorbar(data = tot_shan,
                 aes(x = treatment,
-                    ymin = shannon, 
-                    ymax = shannon), 
+                    ymin = tot_shannon, 
+                    ymax = tot_shannon), 
                 width = 0.89, 
                 color = "red", 
                 size = 1.5) +
   geom_text(data = tot_shan,
-            aes(treatment, shannon + 0.08, 
-                label = round(shannon, 1)),
+            aes(treatment, sum_shannon + 0.08, 
+                label = round(tot_shannon, 1)),
             colour = "red",
             vjust = -0.4,
             size = 10,
@@ -407,17 +409,20 @@ veg_recovery_fig <- function(response, response_title){
     scale_fill_manual(values = c("#7A6F60", "#2E7D32", "#A5D6A7", "#D4A373")) +
     labs(#x = "Location\n\u2192 Increasing site-averaged annual heat-moisture index (AHM) \u2192",
       x = "Location<br><span style='font-size:9pt;'>
-          Decreasing aridity (site-averaged annual heat-moisture index; AHM) &rarr;</span>",
+          Increasing aridity (site-averaged annual heat-moisture index; AHM) &rarr;</span>",
       y = response_title,
       fill = "Vegetation group") +
     theme_MTPemm(base_size = 12) +
     theme(
       legend.position = "right",
       axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
-      axis.title = ggtext::element_markdown()
+      axis.title.x = ggtext::element_markdown(),  # explicit
+      axis.title.y = ggtext::element_markdown() 
     ) + 
     facet_grid(~ treatment)
 }
+
+delta_veg$location <- fct_rev(delta_veg$location)
 
 veg_recovery_fig("shannon", "Shannon's diversity index (ΔH yr<sup>-1</sup>)")  
 ggsave("recovery_shannon.jpeg", 
@@ -438,7 +443,7 @@ ggsave("recovery_pctCov.jpeg",
 # 6. Veg composition change  ---------------------------------------------------
 
 spp_comp <- veg |> 
-  filter(EC_id != "A" & EC_id != "B1" & vegGroup != "GERMINANT" #& vegGroup != "TREE"
+  filter(EC_id != "A" & EC_id != "B1" & vegGroup != "GERMINANT" & vegGroup != "TREE"
          ) |>
   # Sum percent cover when the same species reoccurs across multiple EC levels
   reframe(ec_spp_pct = sum(ec_spp_pct),
@@ -457,8 +462,7 @@ spp_comp <- veg |>
            grepl("POA.*", spp) ~ sub("^(.{3})(.*)$", "\\1 \\2", spp),
            .default = sub("^(.{4})(.*)$", "\\1 \\2", spp)
          )),
-    by = c("spp", "vegGroup")
-  ) |>
+    by = c("spp", "vegGroup")) |>
   mutate(characteristic = case_when(
     invasive == 1 ~ "invasive",
     disturbance_preferred == 1 ~ "disturbance_preferred",
@@ -489,21 +493,30 @@ ggplot(spp_comp,
   geom_col() +
   
   scale_fill_manual(values = c("#F7A531", "#F9C03F", "#D55E00", "#8FBF8A", "#107F69"),
-                      labels = c("disturbance-prefrence","disturbance-compatible", "invasive", "generalist", "shade-preferring")) +
+                      labels = c("disturbance-prefrence","disturbance-compatible", "invasive", "neither preference", "shade-preference")) +
   scale_x_discrete(guide = guide_axis(angle = 20)) +
   
   labs(x = "Measurement year",
        y = "Relative abundance",
        fill = "Plant habitat characteristic") +
   
-  facet_grid(. #factor(vegGroup, levels = c("SHRUB", "HERB", "BRYOID")) 
+  #facet_grid(. ~ treatment) +
+  facet_grid(factor(vegGroup, levels = c("SHRUB", "HERB", "BRYOID")) 
              ~ treatment) +
   
   theme_MTPemm(12) +
-  theme(strip.text = element_text(face = "bold"),,
-        panel.border = element_rect(color = "gray45", fill = NA, size = 1),
-        strip.background = element_rect(color = "gray45", fill = "grey98", size = 1))
+  theme(strip.text = element_text(face = "bold"),
+        axis.text = element_text(size = 10),
+        panel.border = element_rect(color = "gray45", fill = NA, linewidth = 1),
+        strip.background = element_rect(color = "gray45", fill = "grey98", linewidth = 1))
 
+
+
+ggsave("veg_comp_by_group.jpeg", path = "./figures/veg",
+       scale = 1.3)
+       
+ggsave("veg_comp.jpeg", path = "./figures/veg",
+       scale = 1)
 
 
 # 7. Missing data overview fig  ------------------------------------------------

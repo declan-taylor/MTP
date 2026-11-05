@@ -306,3 +306,102 @@ ggplot(data = C,
                alpha = 1) +
   facet_wrap(~ meas_seq)
 
+
+
+
+
+# 5. Canopy vs treatment Fall 2026 ---------------------------------------------
+
+canopy <- veg |>
+  add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), 
+          EC_id = factor("A"), ec_spp_pct = 0) |> # adding "empty" NAR.2502002 
+  filter(treatment != "control") |>
+  summarise(
+    canopy = sum(ec_spp_pct[EC_id == "A" | (EC_id == "B1" & vegGroup == "TREE")]), # filtering for only A plants and B1 trees
+    .by = c(location, treatment, NFI_id, meas_seq)) |>
+  pivot_wider(id_cols = c(location, treatment, NFI_id),
+              names_from = meas_seq,
+              values_from = canopy,
+              names_prefix = "canopy_") |>
+  mutate(
+    remaining_canopy_1 = canopy_1 / canopy_0,
+    remaining_canopy_2 = canopy_2 / canopy_0)
+
+write_csv(canopy, "tables/canopy_time.csv")
+
+
+# Manually adding the following mean-summary table to the CSV for upload to the GoogleDrive
+canopy |>
+  pivot_longer(c(remaining_canopy_1, remaining_canopy_2),
+               names_to = "years_post",
+               values_to = "canopy")
+
+
+## 5.1 Remaining crown closure ------------------------------------------------
+
+remaining_canopy <- ggplot(canopy |>
+         pivot_longer(c(remaining_canopy_1, remaining_canopy_2),
+                      names_to = "years_post",
+                      values_to = "canopy"),
+       aes(treatment, canopy,
+           colour = treatment)) +
+  geom_boxplot() +
+  geom_jitter() +
+  geom_text(
+    data = canopy |>
+      pivot_longer(c(remaining_canopy_1, remaining_canopy_2),
+                   names_to = "years_post",
+                   values_to = "canopy") |>
+      summarise(mean_canopy = mean(canopy, na.rm = TRUE),
+                .by = c(years_post, treatment)),
+    aes(y = 1.52, label = paste0("(", sprintf("%.2f", mean_canopy), ")")),
+    colour = "black", size = 3, fontface = "bold"
+  ) +
+  scale_trt() +
+  labs(y = "Remaining crown canopy closure (% of pre-harvest value)") +
+  theme_MTPemm() +
+  theme(
+    axis.title.x = element_blank()
+    ) +
+  facet_wrap(~ years_post,
+             labeller = as_labeller(c(
+               remaining_canopy_1 = "1yr post",
+               remaining_canopy_2 = "3yr post"
+             )))
+
+
+canopy_time <- ggplot(canopy |>
+           select(-c(remaining_canopy_1, remaining_canopy_2)) |>
+           pivot_longer(c(canopy_0, canopy_1, canopy_2),
+                                          names_to = "years_post",
+                                          values_to = "canopy"),
+                           aes(treatment, canopy,
+                               colour = treatment)) +
+  geom_boxplot() +
+  geom_jitter() +
+  geom_text(
+    data = canopy |>
+      select(-c(remaining_canopy_1, remaining_canopy_2)) |>
+      pivot_longer(c(canopy_0, canopy_1, canopy_2),
+                   names_to = "years_post",
+                   values_to = "canopy") |>
+      summarise(mean_canopy = mean(canopy, na.rm = TRUE),
+                .by = c(years_post, treatment)),
+    aes(y = 158, label = paste0("(", sprintf("%.2f", mean_canopy), ")")),
+    colour = "black", size = 3, fontface = "bold"
+  ) +
+  scale_trt() +
+  labs(y = "Crown canopy closure (A and B1 canopy)") +
+  theme_MTPemm() +
+  theme(
+    axis.title.x = element_blank()
+  ) +
+  facet_wrap(~ years_post,
+             labeller = as_labeller(c(
+               canopy_0 = "pre harvest", 
+               canopy_1 = "1yr post", 
+               canopy_2 ="3yr post"
+             )))
+
+custom_ggsave("canopy_over_time")
+

@@ -14,12 +14,12 @@ library(emmeans)
 library(dotwhisker)
 
 ## 1.1 Universal serif font theme
-theme_MTPemm <- function(base_size = 13, base_family = "Times") {
+theme_MTPemm <- function(base_size = 15, base_family = "Times") {
   theme(
     panel.background = element_rect(fill = "white", colour = "black", linewidth = 0.75),
     panel.grid.major = element_line(colour = "gray60", linewidth = 0.05),
     panel.grid.minor = element_blank(),
-    axis.text  = element_text(size = base_size - 2, family = base_family),
+    axis.text  = element_text(size = base_size, family = base_family),
     axis.title = element_text(size = base_size, family = base_family),
     text       = element_text(family = base_family)
   )
@@ -66,11 +66,13 @@ plot_means <- function(model, fig_letter = NULL){
     fig_letter <- paste0(fig_letter, ". ")
   }
   
-  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", model))
+  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", 
+                          deparse(substitute(model))
+  ))
   
-  responseVar <- sub("(.*\\.)", "", model)
+  responseVar <- sub("(.*\\.)", "", deparse(substitute(model)))
   
-  emm <- emmeans(get(model), ~ treatment,
+  emm <- emmeans(model, ~ treatment,
                  type = "response",
                  mode = "latent")
   
@@ -78,7 +80,7 @@ plot_means <- function(model, fig_letter = NULL){
   emm_df <- as.data.frame(emm) %>% 
     rename_with(~ "lower", .cols = dplyr::any_of(c("asymp.LCL", "lower.CL"))) %>%
     rename_with(~ "upper", .cols = dplyr::any_of(c("asymp.UCL", "upper.CL"))) %>%
-    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response", "rate")))
+    rename_with(~ "emmean", .cols = dplyr::any_of(c("emmean", "response")))
   
   # Get em_pairs for computing p-values - WOULD CONTRASTS OR SOME OTHER INTERACTION-ROBUST TOOL BE BETTER?
   emm_pairs <- pairs(emm) %>% 
@@ -133,16 +135,18 @@ plot_means <- function(model, fig_letter = NULL){
 
 
 plot_estimates <- function(model){
-
-  expon <- family(get(model))$link != "identity"
+  
+  expon <- family(model)$link != "identity"
   
   xint <- if (expon) 1 else 0
   
-  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", model))
+  vegGroup <- toupper(sub("^([a-zA-Z]+)\\..*", "\\1", 
+                          deparse(substitute(model))
+  ))
   
-  responseVar <- sub("(.*\\.)", "", model)
+  responseVar <- sub("(.*\\.)", "", deparse(substitute(model)))
   
-  tidy_mod <- tidy(get(model), effects = "fixed",
+  tidy_mod <- tidy(model, effects = "fixed",
                    conf.int = TRUE, 
                    exponentiate = expon) |>
     filter(term != "(Intercept)") |>
@@ -170,9 +174,8 @@ plot_estimates <- function(model){
     geom_vline(aes(xintercept = xint),
                linetype = 3,
                width = 0.8) +
-    scale_y_discrete(position = "right",
-                     expand = expansion(add = c(0.5, 1.1))) +
-    theme_MTPemm() +
+    scale_y_discrete(position = "right") +
+    theme_MTPemm(base_size = 10) +
     labs(y = "Model Term") +
     (if (expon) labs(x = "standardized β coefficient") else labs(x = "standardized β coefficient"))
 }
@@ -181,28 +184,22 @@ plot_estimates <- function(model){
 ## 2.2 figure assembly ----
 
 means_coeffs_compound <- function(veg.group){
-  
-  plot_means(paste0(veg.group, ".shannon"), "A") + theme(axis.title.x = element_blank(),
-                                                         legend.position = "none") +
+  browser()
+  plot_means(paste0(veg.group, ".shannon"), "A") + theme(axis.title.x = element_blank()) + 
     plot_estimates(paste0(veg.group, ".shannon")) + theme(axis.title.x = element_blank()) + 
-    plot_means(paste0(veg.group, ".richness"), "B") + theme(axis.title.x = element_blank(),
-                                                            legend.position = "left") +  
-    plot_estimates(paste0(veg.group, ".richness")) + theme(axis.title.x = element_blank()) + 
-    plot_means(paste0(veg.group, ".pctCov"), "C") + labs(x = "Percent Cover") + theme(legend.position = "none") +
-    plot_estimates(paste0(veg.group, ".pctCov")) +
+    plot_means(get(paste0(veg.group, ".richness")), "B") + theme(axis.title.x = element_blank()) +  
+    plot_estimates(get(paste0(veg.group, ".richness"))) + theme(axis.title.x = element_blank()) + 
+    plot_means(get(paste0(veg.group, ".pctCov")), "C") +
+    plot_estimates(get(paste0(veg.group, ".pctCov"))) +
     plot_layout(ncol = 2)
   
-  ggsave(paste0(veg.group, "_coeffs", ".jpg"), 
+  ggsave(paste0(veg.group, "_coeffs"), 
          height = 3000, width = 2300, unit = "px", scale = 1.8,
          path = "/Users/declantaylor/Documents/Work/MotherTree/MTP_CoreSites/figures/veg/model_coefficients"
-         )
+  )
 }  
-  
+
 means_coeffs_compound("total")
-means_coeffs_compound("tree")
-means_coeffs_compound("herb")
-means_coeffs_compound("shrub")
-means_coeffs_compound("bryoid")
 
 
 # 3. Pairwise p-value plot -----
@@ -285,4 +282,3 @@ plot_interaction <- function(model, meas_seq = FALSE){
           panel.grid = element_blank())  # bold facet labels
 }
 
-  

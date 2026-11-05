@@ -12,6 +12,9 @@
 
 library(tidyverse)
 
+# Climate and NFI
+source("./scripts/analysis/01_joining_aridity.R")
+
 ## 1.1 Load the 2017-2021 data ----
 
 veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
@@ -55,6 +58,7 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
          spp = gsub("0", "O", spp),
          spp = gsub("^SMI RAC$", "SMIL RAC", spp),
          spp = gsub("PICE GLA ENG", "PICE ENG GLA", spp),
+         spp = gsub("PICE GLA$", "PICE ENG GLA", spp),
          spp = gsub("^PSEU MEN$", "PSEU MEN MEN", spp),
          spp = gsub("COLL I.{1,2}", "COLL LIN", spp),
          spp = gsub("ACTA RUB", "ACTE RUB", spp),
@@ -63,6 +67,7 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
          spp = gsub("ALNU SPP", "ALNU VIR", spp),
          spp = gsub("BRYO EUS", "BRYOFUS", spp),
          spp = gsub("MAHO SPP", "MAHO AQU", spp),
+         spp = gsub("ACER GLA$", "ACER GLA DOU", spp),
          # Set the unknowns to work with the 4-letter genus system. Could make these more general.
          spp = gsub("MOSS UNK", "UNKN MOSS", spp),
          spp = gsub("SHRU UNK(|N)(.*)", "UNKN SHRUB\\2", spp),
@@ -130,10 +135,10 @@ veg <- bind_rows(veg2017_2021, veg_2024) %>%
     !(meas_seq == 1 & treatment == "control"),
     
     # Remove RF replicate 4
-    !(NFI_id == (2505016 | 2505017 | 2505018 | 2505019 | 2505020)),
+    !(NFI_id %in% c(2505016, 2505017, 2505018, 2505019, 2505020)),
     
-    # Droppipng germinants
-    !(vegGroup == "GERMINANT"),
+    # Droppipng germinants? They should maybe still be present in total richness calculations?
+    # !(vegGroup == "GERMINANT"),
     
     # Remove outlier bryoid from PH 2507003
     !(meas_seq == 1 & NFI_id == 2507003 & spp == "PLEU SCH" & ec_spp_pct == 85),
@@ -200,6 +205,20 @@ total_calcs <- veg %>%
             shannon = sum(shannon)) %>%
   arrange(meas_seq, NFI_id)
 
+understory_calcs <- veg %>%
+  filter(vegGroup %in% c("BRYOID", "HERB", "SHRUB")) %>%
+  # Sum percent cover when the same species reoccurs across multiple EC levels
+  reframe(ec_spp_pct = sum(ec_spp_pct),
+          .by = c(location, retention, treatment, NFI_id, meas_seq, year, spp)) %>%
+  # Calculate Shannon Index and richness
+  group_by(location, treatment, retention, NFI_id, meas_seq, year) %>%
+  mutate(pi = ec_spp_pct/sum(ec_spp_pct),
+         shannon = - pi * log(pi)) %>%
+  reframe(richness = n_distinct(spp),
+          total_pct = sum(ec_spp_pct),
+          shannon = sum(shannon)) %>%
+  arrange(meas_seq, NFI_id)
+
 ## 2.2 Calculating shannon and richness per veg group ----
 
 group_calcs <- veg %>%
@@ -222,13 +241,16 @@ NAR.2502002 <-
   group_calcs %>%
   filter(NFI_id == 2502002, meas_seq == 1) %>%
   add_row(location = factor("NAR"), treatment = factor("seed tree"), retention = 0.1, NFI_id = 2502002, meas_seq = factor("1"), year = factor("1yr post"),
-          vegGroup = factor(c("TOTAL", "BRYOID", "SHRUB", "HERB", "TREE")), total_pct = 0, richness = 0, shannon = 0)
+          vegGroup = factor(c("TOTAL", "UNDER", "BRYOID", "SHRUB", "HERB", "TREE")), total_pct = 0, richness = 0, shannon = 0)
 
 # Creating pre-logging data
 pre_logging <- bind_rows(
   total_calcs %>%
     filter(meas_seq == 0) %>% # pre logging at plot-level
     mutate(vegGroup = as.factor("TOTAL")), # assign "TOTAL" veg Group
+  understory_calcs %>%
+    filter(meas_seq == 0) %>% # pre logging at plot-level
+    mutate(vegGroup = as.factor("UNDER")),
   filter(group_calcs, meas_seq == 0), # pre logging by veg group
 )
 
@@ -236,17 +258,22 @@ pre_logging <- bind_rows(
 
 shannon <- group_calcs %>%
   ungroup() %>%
-  # Add total, note that TOTAL != the sum of the veg groups; rather it is the plot-level Shannon calculations.
+  # Add total, and understory, note that they != the sum of the veg groups; rather it is the plot-level Shannon calculations.
   bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(understory_calcs %>%
+              mutate(vegGroup = "UNDER")) %>%
   bind_rows(NAR.2502002) %>%
+  
   # Remove pre-logging from long data
   filter(meas_seq != 0) %>%
+  
   # Transform data to make each veg Group it's own column.
   pivot_wider(id_cols = c("location", "treatment", "retention", "NFI_id", "meas_seq", "year"),
               names_from = vegGroup,
               #names_prefix = "shannon",
               values_from = shannon) %>%
+  
   # Add pre-logging as it's own column
   left_join(pre_logging %>%
               pivot_wider(id_cols = c("location", "treatment", "NFI_id"),
@@ -254,6 +281,7 @@ shannon <- group_calcs %>%
                           names_prefix = "pre",
                           values_from = shannon),
             by = c("location", "treatment", "NFI_id")) %>%
+  
   # Add a canopy percent cover value in place of the treatment value.
   left_join(veg %>%
               filter(EC_id == "A") %>% # Do we want shrubs to be part of the canopy calculation or only trees?
@@ -261,6 +289,7 @@ shannon <- group_calcs %>%
                       .by = c(NFI_id, meas_seq, year)), # Creating canopy dataframe with join keys.
             by = c("NFI_id", "meas_seq", "year")) %>%
   replace(is.na(.), 0) %>% # All NAs are true 0s.
+  
   # Add climate data
   left_join(climateNFI %>%
               select(NFI_id, treatment, AHM, replicate),
@@ -274,6 +303,8 @@ richness <- group_calcs %>%
   # Add all-functional-group values
   bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(understory_calcs %>%
+              mutate(vegGroup = "UNDER")) %>%
   bind_rows(NAR.2502002) %>%
   
   # Remove pre-logging from long data
@@ -312,6 +343,8 @@ pctCov <- group_calcs %>%
   ungroup() %>%
   bind_rows(total_calcs%>%
               mutate(vegGroup = "TOTAL")) %>%
+  bind_rows(understory_calcs %>%
+              mutate(vegGroup = "UNDER")) %>%
   bind_rows(NAR.2502002) %>%
   filter(meas_seq != 0) %>%
   
@@ -333,6 +366,12 @@ pctCov <- group_calcs %>%
               select(NFI_id, treatment, AHM, replicate),
             by = c("NFI_id", "treatment"))
 
+
+# 4. Export master dataframe ----
+write_csv(veg, here("data/data_export/raw_vegetation.csv"))
+write_csv(shannon, here("data/data_export/shannon.csv"))
+write_csv(richness, here("data/data_export/richness.csv"))
+write_csv(pctCov, here("data/data_export/abundance.csv"))
 
 # ————————----
 veg_long <- group_calcs %>%
