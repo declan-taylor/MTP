@@ -16,7 +16,7 @@ library(glmmTMB)
 library(DHARMa)
 library(emmeans)
 
-source("./scripts/carbonData.R")
+source(here("/scripts/analysis/03_carbonData.R")) # carbon data calls veg data and 
 
 shannon <- dplyr::filter(shannon, treatment != "control")
 richness <- dplyr::filter(richness, treatment != "control")
@@ -1248,12 +1248,12 @@ total_veg_table <- function(response = c("shannon", "richness", "total_pct")){
     gt(rowname_col = NA)
 }
 
-gtsave(total_veg_table(richness), "richness_total_table.html", path = "./tables")
-gtsave(group_veg_table(richness), "richness_grouped_table.html", path = "./tables")
-gtsave(total_veg_table(shannon), "shannon_total_table.html", path = "./tables")
-gtsave(group_veg_table(shannon), "shannon_grouped_table.html", path = "./tables")
-gtsave(total_veg_table(total_pct), "pctCov_total_table.html", path = "./tables")
-gtsave(group_veg_table(total_pct), "pctCov_grouped_table.html", path = "./tables")
+gtsave(total_veg_table(richness), "richness_total_table.html", path = here("tables"))
+gtsave(group_veg_table(richness), "richness_grouped_table.html", path = here("tables"))
+gtsave(total_veg_table(shannon), "shannon_total_table.html", path = here("tables"))
+gtsave(group_veg_table(shannon), "shannon_grouped_table.html", path = here("tables"))
+gtsave(total_veg_table(total_pct), "pctCov_total_table.html", path = here("tables"))
+gtsave(group_veg_table(total_pct), "pctCov_grouped_table.html", path = here("tables"))
 
 #  ——————————————————-----------------------------------------------------------
 # 5. Analysis zone -------------------------------------------------------------

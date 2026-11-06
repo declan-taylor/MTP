@@ -4,13 +4,13 @@ library(here)
 # 1. Load data -----------------------------------------------------------------
 
 # Climate and NFI
- source("./scripts/analysis/01_joining_aridity.R")
+ source(here("scripts/analysis/01_joining_aridity.R"))
 
 # vegData (to extract canopy cover)
- source("./scripts/analysis/02_vegData.R")
+ source(here("scripts/analysis/02_vegData.R"))
 
 # Carbon
-carbon <- read_csv("./data/carbon/carbonNov12.csv") %>%
+carbon <- read_csv(here("data/carbon/carbonNov12.csv")) %>%
   mutate(
     year = case_when(
       # Give the meas_seq more descriptive names, and set a corresponding "year" index.

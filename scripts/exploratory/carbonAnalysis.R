@@ -12,7 +12,7 @@ library(emmeans)
 ##  1.1 Load and prep data ----
 # Separate the pre-treatment values to their own-columns.
 
-source("./scripts/carbonData.R")
+source(here("scripts/analysis/03_carbonData.R"))
 
 C <- left_join(
   

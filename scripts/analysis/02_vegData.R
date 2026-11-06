@@ -13,11 +13,11 @@
 library(tidyverse)
 
 # Climate and NFI
-source("./scripts/analysis/01_joining_aridity.R")
+source(here("scripts/analysis/01_joining_aridity.R"))
 
 ## 1.1 Load the 2017-2021 data ----
 
-veg2017_2021 <- read_csv("./data/vegetation/veg_ptCov_2017-2021.csv")
+veg2017_2021 <- read_csv(here("data/vegetation/veg_ptCov_2017-2021.csv"))
 # renaming columns
 colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
 
@@ -28,7 +28,7 @@ colnames(veg2017_2021) <- c("location", "treatment", "NFI_id", "date", "meas_seq
 # coalescing the data to the same format as the original veg data binding the 
 # rows as I've done.
 
-veg_2024 <- list.files(path = "./data/vegetation/raw2024",
+veg_2024 <- list.files(path = here("data/vegetation/raw2024"),
                       pattern = "*.csv", full.names = TRUE) %>%
   map(read_csv, show_col_types = FALSE) %>%  # Read each CSV
   list_rbind() %>%
@@ -46,7 +46,8 @@ veg_2024 <- list.files(path = "./data/vegetation/raw2024",
   select(-c("SPP_VARIETY")) %>%
   mutate(`...6` = case_when(
     EC_LAYERID %in% c("A", "B1", "B2") ~ "EC2",
-    EC_LAYERID %in% c("C", "D") ~ "EC1"
+    EC_LAYERID %in% c("C", "D") ~ "EC1",
+    .default = NA
   ))
 
 colnames(veg_2024) <- c("location", "treatment", "NFI_id", "date", "meas_seq", "plotType", "EC_id", "sppIndex", "spp", "ec_spp_pct", "vegGroup")
@@ -364,10 +365,10 @@ pctCov <- group_calcs %>%
 
 
 # 4. Export master dataframe ----
-write_csv(veg, here("data/data_export/raw_vegetation.csv"))
-write_csv(shannon, here("data/data_export/shannon.csv"))
-write_csv(richness, here("data/data_export/richness.csv"))
-write_csv(pctCov, here("data/data_export/abundance.csv"))
+#write_csv(veg, here("data/data_export/raw_vegetation.csv"))
+#write_csv(shannon, here("data/data_export/shannon.csv"))
+#write_csv(richness, here("data/data_export/richness.csv"))
+#write_csv(pctCov, here("data/data_export/abundance.csv"))
 
 # ————————----
 veg_long <- group_calcs %>%
