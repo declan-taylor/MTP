@@ -100,11 +100,9 @@ soil.min <- glmmTMB(soil_min ~ year * treatment * scale(AHM) + scale(pre_soil_mi
 # 3. Shannon models -----------------------------------------------------------
 
 ## 3.1 Total shannon ----
-total.shannon <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) +
-                           (1|location/replicate/NFI_id),
-                         family = lognormal(link = "log"),
-                         ziformula = ~ 1,
-                         data = shannon)
+total.shannon <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
+                         data = shannon,
+                         family = gaussian(link = "identity"))
 
 ## 3.2 Tree shannon ----
 tree.shannon <- glmmTMB(TREE ~ year * treatment * scale(AHM) + scale(preTREE) + 

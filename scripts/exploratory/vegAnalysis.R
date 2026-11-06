@@ -51,7 +51,7 @@ ggplot(aes(x = canopy,
               se = FALSE) # negative trend with increasing canopy cover in year 2.
 
 ### 2.1.2 candidate models -----------------------------------------------------
-# total model, normal distribution
+
 m.Gaus <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                          data = shannon,
                          family = gaussian(),
@@ -91,21 +91,24 @@ plot(m.twee) # no go.
 
 testCategorical(sim.logN, catPred = m.logN$frame$treatment) 
 plotResiduals(sim.Gaus, m.Gaus$frame$`scale(preTOTAL)`) # gaus better on all cont predictors
+testResiduals(sim.Gaus) # Gaus residuals looking good
+plot(resid(m.Gaus) ~ fitted(m.Gaus), xlab = "Predicted values", ylab = "Normalized residuals")
+hist(resid(m.Gaus), breaks = 20) # fairly normal!
+shapiro.test(resid(m.Gaus)) # p-value = 0.1743
+
 
 testDispersion(sim.Gaus) # Gaus slightly better
 testOutliers(sim.Gaus) # Gaus good
 
 total.shannon <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                          data = shannon,
-                         family = lognormal(link = "log"),
-                         ziformula = ~ 1)
+                         family = gaussian(link = "identity"))
 
 m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
               data = shannon,
-              family = lognormal(link = "log"),
-              ziformula = ~ 1) 
+              family = gaussian(link = "identity"))
 
-anova(m0, total.shannon, test = "LRT") # 9.922e-09 ***
+anova(m0, total.shannon, test = "LRT") # 4.502e-12 ***
 
 summary(total.shannon)
 
@@ -832,6 +835,12 @@ explore_variables(pctCov, "TOTAL", c("AHM", "retention", "preTOTAL", "BRYOID", "
 
 ### 4.1.2 candidate models -----------------------------------------------------
 
+m.Gaus <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
+                  data = pctCov,
+                  family = gaussian(link="identity"),
+                  REML = FALSE)
+
+
 m.ziG <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                  data = pctCov,
                  family = ziGamma(link="log"),
@@ -854,33 +863,45 @@ m.twee <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|l
 ### 4.1.3 validation ----
 # m.Gaus, m.logN, m.ziG, m.twee
 
+sim.Gaus <- simulateResiduals(m.Gaus)
 sim.ziG <- simulateResiduals(m.ziG)
 sim.twee <- simulateResiduals(m.twee) #nope
 sim.logN <- simulateResiduals(m.logN) 
 # all fail the quantile deviations and combined adjusted quantile test.
 
+plot(sim.Gaus)
 plot(sim.ziG) # much worse
-plot(sim.logN) # looks amazing
-plot(m.twee) # no go. 
+plot(sim.logN) # looks the best
 
 testCategorical(sim.logN, catPred = m.logN$frame$treatment) # categoricals are good
 tapply(residuals(sim.Gaus, type = "response"), m.Gaus$frame$treatment, sd) #heteroskedasticity is fairly large.
 
+plot(resid(m.Gaus) ~ fitted(m.Gaus), xlab = "Predicted values", ylab = "Normalized residuals") # pretty heteroscedastic
+hist(resid(m.Gaus), breaks = 20) # looks somewhat normal albeit left tailed
+shapiro.test(resid(m.Gaus))#  p-value = 0.01317
+
 testDispersion(sim.Gaus) # Gaus good
 testOutliers(sim.Gaus) # Gaus good
 performance::check_singularity(m.Gaus) # No singularity fit
-testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # logN fails
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment) # Gaus passes
+
+testDispersion(sim.logN) # skewed
+testOutliers(sim.logN) # good
+performance::check_singularity(m.logN) # No singularity fit
+testCategorical(sim.logN, catPred = m.logN$frame$treatment) # logN passes
+
 
 total.pctCov <- glmmTMB(TOTAL ~ year * treatment * scale(AHM) + scale(preTOTAL) + (1|location/replicate/NFI_id),
                          data = pctCov,
                         family = lognormal(link = "log"),
                         ziformula = ~ 1) 
 
-m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate/NFI_id),
+m0 <- glmmTMB(TOTAL ~ 1 + (1|location/replicate),
               data = pctCov,
-              family = lognormal(link = "log")) 
+              family = lognormal(link = "log"),
+              ziformula = ~ 1) #non-convergence required dropping NFI_id random effect.
 
-anova(m0, total.pctCov, test = "LRT") 
+anova(m0, total.pctCov, test = "LRT") # 6.207e-16 ***
 
 ## 4.2 UNDERSTORY ------------------------------------------------------------------
 ### 4.2.1 visualization ----
