@@ -14,8 +14,8 @@ library(emmeans)
 library(here)
 
 ## 1.1 Load data ----
-source("./scripts/analysis/02_vegData.R") 
-source("./scripts/analysis/03_carbonData.R") 
+source("./scripts/analysis/00_helper_functions.R")
+source("./scripts/analysis/03_carbonData.R") # calls 02_vegData too.
 
 ## 1.2 Prep carbon data ----
 C <- left_join(
@@ -131,10 +131,9 @@ bryoid.shannon <- glmmTMB(BRYOID ~ year * treatment * scale(AHM) + scale(preBRYO
                           data = shannon)
 
 ## 3.6 Understory shannon ----
-understory.shannon <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + 
-                                (1|location/replicate/NFI_id),
+under.shannon <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
                          data = shannon,
-                         family = skewnormal(link = "identity"))
+                         family = gaussian(link = "identity"))
 
 # 4. Richness models ----------------------------------------------------------
 

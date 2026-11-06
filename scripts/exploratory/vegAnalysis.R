@@ -14,9 +14,15 @@
 library(lattice)
 library(glmmTMB)
 library(DHARMa)
+#' 06 Nov 2026: updated R and packages.
+#' This is DHARMa 0.5.0. For overview type '?DHARMa'. For recent changes, type news(package = 'DHARMa') 
+#' Note that the default setting in simulateResiduals was changed to conditional simulations since version 0.5.0. 
+#' This is likely to change residual calculations for all hierarchical (in particular random effect) models. 
+#' If you want to switch back to the old package version defaults, please use the argument simulateREs = "user-specified" in simulateResiduals(). 
+#' For more details, see ?simulateREsiduals.
 library(emmeans)
 
-source(here("/scripts/analysis/03_carbonData.R")) # carbon data calls veg data and 
+source(here("scripts/analysis/03_carbonData.R")) # carbon data calls veg data and 
 
 shannon <- dplyr::filter(shannon, treatment != "control")
 richness <- dplyr::filter(richness, treatment != "control")
@@ -145,36 +151,45 @@ m.skNrm <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|
                    data = shannon,
                    family = skewnormal(link = "identity"),
                    REML = FALSE) 
+m.Gaus <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
+                  data = shannon,
+                  family = gaussian(link = "identity"),
+                  REML = FALSE)
 
 
 sim.ziG <- simulateResiduals(m.ziG)
 sim.logN <- simulateResiduals(m.logN)
 sim.twee <- simulateResiduals(m.twee)
 sim.skNrm <- simulateResiduals(m.skNrm)
+sim.Gaus <- simulateResiduals(m.Gaus)
 
 plot(sim.ziG) # dispersion fails
 plot(sim.logN) #fairly good
 plot(sim.twee) # KS and outlier fail
-plot(sim.skNrm) # fairly good
+plot(sim.skNrm) # convergence issue: non-positive-definite Hessian matrix
+plot(sim.Gaus) # a bit of deviation on qq but pretty good
 
-testCategorical(sim.logN, catPred = m.logN$frame$treatment) #
-testDispersion(sim.skNrm)
-testOutliers(sim.skNrm)  
-plotResiduals(sim.skNrm, rank = TRUE)
-plotResiduals(sim.skNrm, m.skNrm$frame$`scale(AHM)`) #
-plotResiduals(sim.skNrm, m.skNrm$frame$`scale(preUNDER)`)
+plot(resid(m.Gaus) ~ fitted(m.Gaus), xlab = "Predicted values", ylab = "Normalized residuals")
+hist(resid(m.Gaus), breaks = 20) # good; peak is a bit bimodal/spread
+shapiro.test(resid(m.Gaus)) # p-value = 0.4161
+
+testCategorical(sim.Gaus, catPred = m.Gaus$frame$treatment)
+testDispersion(sim.Gaus)
+testOutliers(sim.Gaus)  
+plotResiduals(sim.Gaus, rank = TRUE)
+plotResiduals(sim.Gaus, m.Gaus$frame$`scale(preUNDER)`) # small, reasonable quantile deviation
 
 
 ### 2.2.3 final model ----
 under.shannon <- glmmTMB(UNDER ~ year * treatment * scale(AHM) + scale(preUNDER) + (1|location/replicate/NFI_id),
-                         data = shannon,
-                         family = skewnormal(link = "identity"))
+                                   data = shannon,
+                                   family = gaussian(link = "identity"))
 
 m0 <- glmmTMB(UNDER ~ 1 + (1|location/replicate/NFI_id),
               data = shannon,
-              family = skewnormal(link = "identity"))
+              family = gaussian(link = "identity"))
 
-anova(m0, under.shannon, test = "LRT") # p = 3 e-8
+anova(m0, under.shannon, test = "LRT") # p = 1.657e-08
 
 summary(under.shannon)
 

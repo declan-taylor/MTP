@@ -48,6 +48,6 @@ tab_model(total.richness, tree.richness, shrub.richness, herb.richness, bryoid.r
 # Veg (abundance) models
 
 ```{r abundance, echo=FALSE}
-tab_model(total.pctCov, tree.pctCov, shrub.pctCov, herb.pctCov, bryoid.pctCov, understory.pctCov
+tab_model(total.pctCov, tree.pctCov, shrub.pctCov, herb.pctCov, bryoid.pctCov, understory.pctCov,
           show.zeroinf = FALSE)
 ```
